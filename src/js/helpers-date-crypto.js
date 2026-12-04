@@ -321,16 +321,40 @@ async function compressPhotoFile(file) {
   }
   const raw = await readFileAsDataUrl(file);
   const img = await loadHtmlImage(raw);
-  let maxDim = 1600;
-  let quality = 0.78;
-  let rendered = renderCanvasDataUrl(img, maxDim, 'image/jpeg', quality);
-  let attempts = 0;
-  while (rendered.dataUrl.length > MAX_PHOTO_DATAURL_CHARS && attempts < 5) {
-    attempts++;
-    quality = Math.max(0.45, quality - 0.1);
-    maxDim = Math.round(maxDim * 0.82);
-    rendered = renderCanvasDataUrl(img, maxDim, 'image/jpeg', quality);
+  const natW = img.naturalWidth || img.width || 100;
+  const natH = img.naturalHeight || img.height || 100;
+  const isPdfNative =
+    raw.indexOf('data:image/png') === 0 ||
+    raw.indexOf('data:image/jpeg') === 0 ||
+    raw.indexOf('data:image/jpg') === 0;
+
+  let rendered = null;
+
+  // Jangan kompres jika file PNG/JPG sudah kecil (<= ~125 KB / 172.000 char) — tajam 100% asli!
+  if (isPdfNative && raw.length <= MAX_PHOTO_DATAURL_CHARS) {
+    rendered = { dataUrl: raw, width: natW, height: natH };
+  } else if (!isPdfNative && raw.length <= MAX_PHOTO_DATAURL_CHARS) {
+    // Format lain (misal WEBP) ukuran kecil: ubah ke PNG lossless tanpa resize jika muat
+    const losslessPng = renderCanvasDataUrl(img, Math.max(natW, natH), 'image/png', 1);
+    if (losslessPng.dataUrl.length <= MAX_PHOTO_DATAURL_CHARS) {
+      rendered = losslessPng;
+    }
   }
+
+  // Hanya kompres dokumen/foto berukuran besar agar muat aman di 4 chunk Google Sheets
+  if (!rendered) {
+    let maxDim = 1800;
+    let quality = 0.85;
+    rendered = renderCanvasDataUrl(img, maxDim, 'image/jpeg', quality);
+    let attempts = 0;
+    while (rendered.dataUrl.length > MAX_PHOTO_DATAURL_CHARS && attempts < 6) {
+      attempts++;
+      quality = Math.max(0.45, quality - 0.08);
+      maxDim = Math.round(maxDim * 0.84);
+      rendered = renderCanvasDataUrl(img, maxDim, 'image/jpeg', quality);
+    }
+  }
+
   const cleanName = String(file.name || '').replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
   return {
     id: 'FOTO-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
