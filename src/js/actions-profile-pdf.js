@@ -18,6 +18,56 @@ const profilePdfActions = {
     }
   },
 
+  async syncKopFromAdmin() {
+    this.isSyncingKop = true;
+    try {
+      const adminKop = await fetchAdminKopTemplateApi(this.session);
+      const hasAnyKop = Boolean(
+        adminKop.kopBaris1 ||
+          adminKop.kopBaris2 ||
+          adminKop.kopBaris3 ||
+          adminKop.kopAlamat ||
+          adminKop.logoDataUrl ||
+          adminKop.logoKananDataUrl
+      );
+      if (!hasAnyKop) {
+        this.showToast('Super Admin belum mengisi pengaturan Kop Surat.', 'error');
+        return;
+      }
+
+      this.profileForm.tampilkanKop = Boolean(adminKop.tampilkanKop);
+      this.profileForm.kopBaris1 = adminKop.kopBaris1 || '';
+      this.profileForm.kopBaris2 = adminKop.kopBaris2 || '';
+      this.profileForm.kopBaris3 = adminKop.kopBaris3 || '';
+      this.profileForm.kopAlamat = adminKop.kopAlamat || '';
+      this.profileForm.logoDataUrl = adminKop.logoDataUrl || '';
+      this.profileForm.logoKananDataUrl = adminKop.logoKananDataUrl || '';
+      if (!String(this.profileForm.instansi || '').trim() && adminKop.instansi) {
+        this.profileForm.instansi = adminKop.instansi;
+      }
+      if (!String(this.profileForm.kota || '').trim() && adminKop.kota) {
+        this.profileForm.kota = adminKop.kota;
+      }
+
+      const next = Object.assign(createDefaultProfile(), this.profileForm, {
+        rhkList: this.rhkList,
+      });
+      await saveProfileApi(this.session, this.workspaceOwner.id, next);
+      this.profile = Object.assign(createDefaultProfile(), next);
+      this.profileForm = Object.assign(createDefaultProfile(), next);
+      this.showToast('Kop Surat & Logo berhasil disinkronkan dari Admin!');
+    } catch (err) {
+      const rawMsg = err && err.message ? err.message : 'Gagal sinkron Kop Surat dari Admin.';
+      if (rawMsg.indexOf('tidak diizinkan') !== -1 || rawMsg.indexOf('getAdminKopTemplate') !== -1) {
+        this.showToast('Update Code.gs di Apps Script (Deploy -> Manage deployments -> New version) agar tombol sinkron aktif.', 'error');
+      } else {
+        this.showToast(rawMsg, 'error');
+      }
+    } finally {
+      this.isSyncingKop = false;
+    }
+  },
+
   async submitProfile() {
     this.isSavingProfile = true;
     try {

@@ -368,6 +368,18 @@ async function fetchUserWorkspaceApi(session, targetUserId) {
   return { profile: unpackProfileFromSheets(results[0]), activities: results[1] };
 }
 
+async function fetchAdminKopTemplateApi(session) {
+  if (session.backendMode === 'sheets') {
+    const res = await runApi('getAdminKopTemplate', [session.user.id, session.token]);
+    if (!res || !res.success || !res.kop) {
+      throw new Error((res && res.message) || 'Gagal mengambil Kop Surat dari Admin.');
+    }
+    return unpackProfileFromSheets(res.kop);
+  }
+  const localAdmin = await getUserProfileLocal(DEFAULT_SUPERADMIN_ID);
+  return unpackProfileFromSheets(localAdmin);
+}
+
 async function saveProfileApi(session, targetUserId, profile) {
   const cleanLocal = unpackProfileFromSheets(profile);
   if (session.backendMode === 'sheets') {

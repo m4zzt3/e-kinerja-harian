@@ -97,6 +97,7 @@ var ALLOWED_ACTIONS = [
   'setupDatabase',
   'doLogin',
   'getUserWorkspace',
+  'getAdminKopTemplate',
   'saveProfile',
   'saveActivity',
   'deleteActivity',
@@ -544,6 +545,55 @@ function getUserWorkspace(targetUserId, requesterId, requesterToken) {
     user: targetUser,
     profile: mapProfileRow_(profileRow, targetUser),
     activities: userActivities,
+  };
+}
+
+function getAdminKopTemplate(requesterId, requesterToken) {
+  var auth = authorize_(requesterId, requesterToken, null, false);
+  if (!auth.ok) return { success: false, message: auth.message };
+
+  var users = readSheetObjects_('Users');
+  var adminId = '';
+  for (var i = 0; i < users.length; i++) {
+    if (String(users[i].Role) === 'super_admin' && toBool_(users[i].IsActive)) {
+      if (String(users[i].UserID) === 'USR-SUPERADMIN') {
+        adminId = 'USR-SUPERADMIN';
+        break;
+      }
+      if (!adminId) adminId = String(users[i].UserID);
+    }
+  }
+
+  if (!adminId) {
+    return { success: false, message: 'Akun Super Admin tidak ditemukan.' };
+  }
+
+  var profiles = readSheetObjects_('Profiles');
+  var adminProf = null;
+  for (var p = 0; p < profiles.length; p++) {
+    if (String(profiles[p].UserID) === adminId) {
+      adminProf = profiles[p];
+      break;
+    }
+  }
+
+  if (!adminProf) {
+    return { success: false, message: 'Super Admin belum mengatur Kop Surat.' };
+  }
+
+  return {
+    success: true,
+    kop: {
+      tampilkanKop: toBool_(adminProf.TampilkanKop),
+      kopBaris1: String(adminProf.KopBaris1 || ''),
+      kopBaris2: String(adminProf.KopBaris2 || ''),
+      kopAlamat: String(adminProf.KopAlamat || ''),
+      logoDataUrl: String(adminProf.LogoDataUrl || ''),
+      instansi: String(adminProf.Instansi || ''),
+      kota: String(adminProf.Kota || ''),
+      paperSize: String(adminProf.PaperSize || 'a4') === 'f4' ? 'f4' : 'a4',
+      fontFamily: String(adminProf.FontFamily || 'times') === 'helvetica' ? 'helvetica' : 'times',
+    },
   };
 }
 
