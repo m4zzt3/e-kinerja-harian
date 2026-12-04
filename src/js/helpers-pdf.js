@@ -105,6 +105,50 @@ function fitPdfRect(srcW, srcH, maxW, maxH) {
   return { w: srcW * ratio, h: srcH * ratio };
 }
 
+function renderRotatedImageForPdf(dataUrl, rotateDeg, targetWMm, targetHMm) {
+  return new Promise(function (resolve) {
+    const deg = Number(rotateDeg) || 0;
+    const img = new Image();
+    img.onload = function () {
+      const natW = img.naturalWidth || 100;
+      const natH = img.naturalHeight || 100;
+      if (deg === 0) {
+        resolve({ dataUrl: dataUrl, width: natW, height: natH });
+        return;
+      }
+      const wRef = Number(targetWMm) > 0 ? Number(targetWMm) : natW;
+      const hRef = Number(targetHMm) > 0 ? Number(targetHMm) : natH;
+      const maxDim = Math.max(wRef, hRef, 1);
+      const pxScale = Math.min(1800 / maxDim, 24);
+      const w = Math.max(4, Math.round(wRef * pxScale));
+      const h = Math.max(4, Math.round(hRef * pxScale));
+
+      const rad = (deg * Math.PI) / 180;
+      const absCos = Math.abs(Math.cos(rad));
+      const absSin = Math.abs(Math.sin(rad));
+      const newW = Math.ceil(w * absCos + h * absSin);
+      const newH = Math.ceil(w * absSin + h * absCos);
+      const canvas = document.createElement('canvas');
+      canvas.width = newW;
+      canvas.height = newH;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, newW, newH);
+      ctx.translate(newW / 2, newH / 2);
+      ctx.rotate(rad);
+      ctx.drawImage(img, -w / 2, -h / 2, w, h);
+      resolve({
+        dataUrl: canvas.toDataURL('image/png'),
+        width: newW,
+        height: newH,
+      });
+    };
+    img.onerror = function () {
+      resolve({ dataUrl: dataUrl, width: 100, height: 100 });
+    };
+    img.src = dataUrl;
+  });
+}
+
 async function generateOfficialPdf(profile, allActivities, selection) {
   if (!window.jspdf || !window.jspdf.jsPDF) {
     throw new Error('Library jsPDF belum termuat. Periksa koneksi internet Anda.');
@@ -408,28 +452,78 @@ async function generateOfficialPdf(profile, allActivities, selection) {
     const ttdStartY = cursorY + linesCount * 4.5 + 1;
     const ttdH = 20;
 
+    const ttdCfg = (selection && selection.ttdLayout) || (profile && profile.ttdLayout) || {};
+    const atasanCfg = ttdCfg.atasan || { scale: 1, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, rotate: 0 };
+    const stempelCfg = ttdCfg.stempel || { scale: 1, scaleX: 1, scaleY: 1, offsetX: -12, offsetY: 0, rotate: 0 };
+    const pegawaiCfg = ttdCfg.pegawai || { scale: 1, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, rotate: 0 };
+
     if (profile.ttdAtasanDataUrl) {
-      const d1 = await getPdfImageDims(profile.ttdAtasanDataUrl);
-      const f1 = fitPdfRect(d1.width, d1.height, 36, 17);
+      const sx1 = Math.max(0.25, Math.min(4.0, Number(atasanCfg.scaleX || atasanCfg.scale) || 1));
+      const sy1 = Math.max(0.25, Math.min(4.0, Number(atasanCfg.scaleY || atasanCfg.scale) || 1));
+      const rot1 = Number(atasanCfg.rotate) || 0;
+      const baseDims1 = await getPdfImageDims(profile.ttdAtasanDataUrl);
+      const baseFit1 = fitPdfRect(baseDims1.width, baseDims1.height, 36, 17);
+      const wMm1 = baseFit1.w * sx1;
+      const hMm1 = baseFit1.h * sy1;
+      const rad1 = (rot1 * Math.PI) / 180;
+      const drawnW1 = Math.abs(wMm1 * Math.cos(rad1)) + Math.abs(hMm1 * Math.sin(rad1));
+      const drawnH1 = Math.abs(wMm1 * Math.sin(rad1)) + Math.abs(hMm1 * Math.cos(rad1));
+      const rotImg1 = await renderRotatedImageForPdf(profile.ttdAtasanDataUrl, rot1, wMm1, hMm1);
+      const ox1 = Number(atasanCfg.offsetX) || 0;
+      const oy1 = Number(atasanCfg.offsetY) || 0;
       doc.addImage(
-        profile.ttdAtasanDataUrl,
-        detectPdfImgFmt(profile.ttdAtasanDataUrl),
-        leftCenter - f1.w / 2,
-        ttdStartY + (ttdH - f1.h) / 2,
-        f1.w,
-        f1.h
+        rotImg1.dataUrl,
+        detectPdfImgFmt(rotImg1.dataUrl),
+        leftCenter - drawnW1 / 2 + ox1,
+        ttdStartY + (ttdH - drawnH1) / 2 + oy1,
+        drawnW1,
+        drawnH1
+      );
+    }
+    if (profile.stempelDataUrl) {
+      const sxS = Math.max(0.25, Math.min(4.0, Number(stempelCfg.scaleX || stempelCfg.scale) || 1));
+      const syS = Math.max(0.25, Math.min(4.0, Number(stempelCfg.scaleY || stempelCfg.scale) || 1));
+      const rotS = Number(stempelCfg.rotate) || 0;
+      const baseDimsS = await getPdfImageDims(profile.stempelDataUrl);
+      const baseFitS = fitPdfRect(baseDimsS.width, baseDimsS.height, 32, 32);
+      const wMmS = baseFitS.w * sxS;
+      const hMmS = baseFitS.h * syS;
+      const radS = (rotS * Math.PI) / 180;
+      const drawnWS = Math.abs(wMmS * Math.cos(radS)) + Math.abs(hMmS * Math.sin(radS));
+      const drawnHS = Math.abs(wMmS * Math.sin(radS)) + Math.abs(hMmS * Math.cos(radS));
+      const rotImgS = await renderRotatedImageForPdf(profile.stempelDataUrl, rotS, wMmS, hMmS);
+      const oxS = stempelCfg.offsetX !== undefined && stempelCfg.offsetX !== null ? Number(stempelCfg.offsetX) || 0 : -12;
+      const oyS = Number(stempelCfg.offsetY) || 0;
+      doc.addImage(
+        rotImgS.dataUrl,
+        detectPdfImgFmt(rotImgS.dataUrl),
+        leftCenter - drawnWS / 2 + oxS,
+        ttdStartY + (ttdH - drawnHS) / 2 + oyS,
+        drawnWS,
+        drawnHS
       );
     }
     if (profile.ttdPegawaiDataUrl) {
-      const d2 = await getPdfImageDims(profile.ttdPegawaiDataUrl);
-      const f2 = fitPdfRect(d2.width, d2.height, 36, 17);
+      const sx2 = Math.max(0.25, Math.min(4.0, Number(pegawaiCfg.scaleX || pegawaiCfg.scale) || 1));
+      const sy2 = Math.max(0.25, Math.min(4.0, Number(pegawaiCfg.scaleY || pegawaiCfg.scale) || 1));
+      const rot2 = Number(pegawaiCfg.rotate) || 0;
+      const baseDims2 = await getPdfImageDims(profile.ttdPegawaiDataUrl);
+      const baseFit2 = fitPdfRect(baseDims2.width, baseDims2.height, 36, 17);
+      const wMm2 = baseFit2.w * sx2;
+      const hMm2 = baseFit2.h * sy2;
+      const rad2 = (rot2 * Math.PI) / 180;
+      const drawnW2 = Math.abs(wMm2 * Math.cos(rad2)) + Math.abs(hMm2 * Math.sin(rad2));
+      const drawnH2 = Math.abs(wMm2 * Math.sin(rad2)) + Math.abs(hMm2 * Math.cos(rad2));
+      const rotImg2 = await renderRotatedImageForPdf(profile.ttdPegawaiDataUrl, rot2, wMm2, hMm2);
+      const ox2 = Number(pegawaiCfg.offsetX) || 0;
+      const oy2 = Number(pegawaiCfg.offsetY) || 0;
       doc.addImage(
-        profile.ttdPegawaiDataUrl,
-        detectPdfImgFmt(profile.ttdPegawaiDataUrl),
-        rightCenter - f2.w / 2,
-        ttdStartY + (ttdH - f2.h) / 2,
-        f2.w,
-        f2.h
+        rotImg2.dataUrl,
+        detectPdfImgFmt(rotImg2.dataUrl),
+        rightCenter - drawnW2 / 2 + ox2,
+        ttdStartY + (ttdH - drawnH2) / 2 + oy2,
+        drawnW2,
+        drawnH2
       );
     }
 
@@ -509,51 +603,66 @@ async function generateOfficialPdf(profile, allActivities, selection) {
     const cols = effectiveLayout === 'full' ? 1 : 2;
     const colGap = cols === 1 ? 0 : 6;
     const cardW = cols === 1 ? contentWidth : (contentWidth - colGap) / 2;
-    const imgBoxH = effectiveLayout === 'full' ? 112 : effectiveLayout === 'compact' ? 44 : 62;
-    const cardPad = effectiveLayout === 'full' ? 4 : 3;
-    const captionBlockH = effectiveLayout === 'full' ? 20 : 22;
-    const cardTotalH = imgBoxH + captionBlockH;
+    const cardPad = effectiveLayout === 'full' ? 3.5 : 2.8;
+    const captionBlockH = effectiveLayout === 'full' ? 18 : 20;
+    const innerW = cardW - cardPad * 2;
+    // Maximum height available on a fresh page (header ~17mm + bottom margin + footer)
+    const maxPageImgH = pageHeight - marginTop - marginBottom - 26 - captionBlockH - cardPad * 2;
+    const maxSlotH =
+      effectiveLayout === 'full'
+        ? maxPageImgH
+        : effectiveLayout === 'compact'
+          ? Math.min(maxPageImgH, 85)
+          : Math.min(maxPageImgH, 145);
 
     for (let i = 0; i < allPhotos.length; i += cols) {
+      const rowItems = allPhotos.slice(i, i + cols);
+      const rowPrepared = [];
+      let rowImgH = 0;
+      for (let rIdx = 0; rIdx < rowItems.length; rIdx++) {
+        const it = rowItems[rIdx];
+        const dims =
+          it.photo.width && it.photo.height
+            ? { width: it.photo.width, height: it.photo.height }
+            : await getPdfImageDims(it.photo.dataUrl);
+        const fitted = fitPdfRect(dims.width, dims.height, innerW, maxSlotH);
+        rowPrepared.push({ item: it, fitted: fitted });
+        if (fitted.h > rowImgH) rowImgH = fitted.h;
+      }
+
+      const cardTotalH = rowImgH + cardPad * 2 + captionBlockH;
       if (photoY + cardTotalH > pageHeight - marginBottom - 6) {
         doc.addPage();
         photoY = marginTop;
         drawHeader(true);
       }
 
-      const rowItems = allPhotos.slice(i, i + cols);
-      for (let col = 0; col < rowItems.length; col++) {
-        const item = rowItems[col];
+      for (let col = 0; col < rowPrepared.length; col++) {
+        const prep = rowPrepared[col];
+        const item = prep.item;
+        const fitted = prep.fitted;
         const cardX = marginLeft + col * (cardW + colGap);
+        const itemCardH = cols === 1 ? fitted.h + cardPad * 2 + captionBlockH : cardTotalH;
 
-        doc.setDrawColor(185, 192, 189);
-        doc.setFillColor(250, 250, 248);
+        doc.setDrawColor(195, 202, 199);
+        doc.setFillColor(255, 255, 255);
         doc.setLineWidth(0.25);
-        doc.roundedRect(cardX, photoY, cardW, cardTotalH, 1.5, 1.5, 'FD');
+        doc.roundedRect(cardX, photoY, cardW, itemCardH, 1.5, 1.5, 'FD');
 
         const innerX = cardX + cardPad;
         const innerY = photoY + cardPad;
-        const innerW = cardW - cardPad * 2;
-        const innerH = imgBoxH - cardPad;
+        const imgBoxDrawH = cols === 1 ? fitted.h : rowImgH;
 
-        doc.setFillColor(240, 242, 240);
-        doc.rect(innerX, innerY, innerW, innerH, 'F');
-
-        const dims =
-          item.photo.width && item.photo.height
-            ? { width: item.photo.width, height: item.photo.height }
-            : await getPdfImageDims(item.photo.dataUrl);
-        const fitted = fitPdfRect(dims.width, dims.height, innerW, innerH);
         doc.addImage(
           item.photo.dataUrl,
           detectPdfImgFmt(item.photo.dataUrl),
           innerX + (innerW - fitted.w) / 2,
-          innerY + (innerH - fitted.h) / 2,
+          innerY + (imgBoxDrawH - fitted.h) / 2,
           fitted.w,
           fitted.h
         );
 
-        const capY = innerY + innerH + 4.8;
+        const capY = innerY + imgBoxDrawH + 4.8;
         doc.setFont(font, 'bold');
         doc.setFontSize(effectiveLayout === 'full' ? 9 : 8.2);
         doc.setTextColor(25, 82, 66);
@@ -565,7 +674,7 @@ async function generateOfficialPdf(profile, allActivities, selection) {
         const rawCap = (item.photo.caption || '').trim() || (item.activityUraian || '').trim() || 'Dokumentasi kegiatan';
         doc.text(doc.splitTextToSize(rawCap, innerW).slice(0, 3), innerX, capY + 4.4);
       }
-      photoY += cardTotalH + 6;
+      photoY += cardTotalH + 5;
     }
   }
 

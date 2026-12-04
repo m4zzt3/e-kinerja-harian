@@ -111,6 +111,101 @@ const activityActions = {
     }
   },
 
+  _buildClipboardImageFile(blob) {
+    const now = new Date();
+    const stamp =
+      pad2(now.getDate()) +
+      '-' +
+      pad2(now.getMonth() + 1) +
+      '-' +
+      now.getFullYear() +
+      '_' +
+      pad2(now.getHours()) +
+      '-' +
+      pad2(now.getMinutes());
+    const mime = blob && blob.type && blob.type.indexOf('image/') === 0 ? blob.type : 'image/png';
+    const ext = mime.split('/')[1] ? mime.split('/')[1].replace('jpeg', 'jpg') : 'png';
+    const name = 'Dokumentasi_' + stamp + '.' + ext;
+    try {
+      return new File([blob], name, { type: mime });
+    } catch (e) {
+      blob.name = name;
+      return blob;
+    }
+  },
+
+  async handleActivityModalPaste(event) {
+    if (!this.activityModal.open) return;
+    const cd = event && event.clipboardData;
+    if (!cd) return;
+
+    const imageFiles = [];
+    if (cd.items && cd.items.length > 0) {
+      for (let i = 0; i < cd.items.length; i++) {
+        const item = cd.items[i];
+        if (item && item.kind === 'file' && item.type && item.type.indexOf('image/') === 0) {
+          const blob = item.getAsFile();
+          if (blob) imageFiles.push(this._buildClipboardImageFile(blob));
+        }
+      }
+    }
+    if (imageFiles.length === 0 && cd.files && cd.files.length > 0) {
+      for (let j = 0; j < cd.files.length; j++) {
+        const f = cd.files[j];
+        if (f && f.type && f.type.indexOf('image/') === 0) {
+          imageFiles.push(this._buildClipboardImageFile(f));
+        }
+      }
+    }
+
+    // Do nothing if clipboard only has text so normal typing/pasting works cleanly
+    if (imageFiles.length === 0) return;
+
+    event.preventDefault();
+    await this.handleActivityPhotoFiles(imageFiles);
+    this.showToast(
+      imageFiles.length > 1
+        ? imageFiles.length + ' foto dari clipboard berhasil ditempel.'
+        : 'Foto dari clipboard berhasil ditempel.'
+    );
+  },
+
+  async pastePhotoFromClipboardButton() {
+    if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
+      this.showToast('Tekan Ctrl+V langsung di keyboard untuk menempel foto dari clipboard.', 'error');
+      return;
+    }
+
+    try {
+      const clipboardItems = await navigator.clipboard.read();
+      const imageFiles = [];
+      for (let i = 0; i < clipboardItems.length; i++) {
+        const item = clipboardItems[i];
+        const imgType = (item.types || []).find(function (t) {
+          return t.indexOf('image/') === 0;
+        });
+        if (imgType) {
+          const blob = await item.getType(imgType);
+          if (blob) imageFiles.push(this._buildClipboardImageFile(blob));
+        }
+      }
+
+      if (imageFiles.length === 0) {
+        this.showToast('Tidak ada gambar di clipboard. Salin gambar / screenshot dulu lalu coba lagi.', 'error');
+        return;
+      }
+
+      await this.handleActivityPhotoFiles(imageFiles);
+      this.showToast(
+        imageFiles.length > 1
+          ? imageFiles.length + ' foto dari clipboard berhasil ditempel.'
+          : 'Foto dari clipboard berhasil ditempel.'
+      );
+    } catch (err) {
+      this.showToast('Izinkan akses clipboard atau cukup tekan Ctrl+V langsung di keyboard.', 'error');
+    }
+  },
+
   removeActivityPhoto(photoId) {
     this.activityModal.form.photos = this.activityModal.form.photos.filter(function (p) {
       return p.id !== photoId;
@@ -174,15 +269,25 @@ const activityActions = {
   },
 
   async deleteActivityById(activityId) {
+    if (!activityId || this.deletingActivityId) return;
+    this.deletingActivityId = activityId;
     try {
       const uid = this.workspaceOwner.id;
       await deleteActivityApi(this.session, uid, activityId);
+      this.deletingActivityId = null;
+      this.confirmDeleteActivityId = null;
+      this.removingActivityId = activityId;
+      await new Promise(function (resolve) {
+        setTimeout(resolve, 280);
+      });
       this.activities = this.activities.filter(function (a) {
         return a.id !== activityId;
       });
-      this.confirmDeleteActivityId = null;
+      this.removingActivityId = null;
       this.showToast('Kegiatan berhasil dihapus.');
     } catch (err) {
+      this.deletingActivityId = null;
+      this.removingActivityId = null;
       this.showToast(err && err.message ? err.message : 'Gagal menghapus kegiatan.', 'error');
     }
   },

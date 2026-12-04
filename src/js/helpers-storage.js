@@ -209,7 +209,59 @@ async function getCachedWorkspaceLocal(userId) {
 }
 
 const RHK_STORAGE_PREFIX = '__RHK_JSON__:';
+const META_STORAGE_PREFIX = '__META_JSON__:';
 const LOGO_KANAN_SEP = '__LOGO_KANAN__';
+const STEMPEL_SEP = '__STEMPEL__';
+
+function normalizeTtdLayout(raw) {
+  const clamp = function (v, min, max, def) {
+    const n = Number(v);
+    return isNaN(n) ? def : Math.min(max, Math.max(min, n));
+  };
+  const normOne = function (src, defOffX, minX, maxX) {
+    const o = src || {};
+    const baseScale = clamp(o.scale, 0.25, 4.0, 1);
+    const sx = o.scaleX !== undefined && o.scaleX !== null ? clamp(o.scaleX, 0.25, 4.0, baseScale) : baseScale;
+    const sy = o.scaleY !== undefined && o.scaleY !== null ? clamp(o.scaleY, 0.25, 4.0, baseScale) : baseScale;
+    return {
+      scale: Math.round(((sx + sy) / 2) * 100) / 100,
+      scaleX: Math.round(sx * 100) / 100,
+      scaleY: Math.round(sy * 100) / 100,
+      offsetX: Math.round(clamp(o.offsetX, minX, maxX, defOffX) * 2) / 2,
+      offsetY: Math.round(clamp(o.offsetY, -40, 40, 0) * 2) / 2,
+      rotate: Math.round(clamp(o.rotate, -180, 180, 0)),
+    };
+  };
+  return {
+    atasan: normOne(raw && raw.atasan, 0, -60, 60),
+    stempel: normOne(raw && raw.stempel, -12, -70, 120),
+    pegawai: normOne(raw && raw.pegawai, 0, -60, 60),
+  };
+}
+
+function isTtdLayoutCustom(layout) {
+  const l = normalizeTtdLayout(layout);
+  return (
+    l.atasan.scale !== 1 ||
+    l.atasan.scaleX !== 1 ||
+    l.atasan.scaleY !== 1 ||
+    l.atasan.offsetX !== 0 ||
+    l.atasan.offsetY !== 0 ||
+    l.atasan.rotate !== 0 ||
+    l.stempel.scale !== 1 ||
+    l.stempel.scaleX !== 1 ||
+    l.stempel.scaleY !== 1 ||
+    l.stempel.offsetX !== -12 ||
+    l.stempel.offsetY !== 0 ||
+    l.stempel.rotate !== 0 ||
+    l.pegawai.scale !== 1 ||
+    l.pegawai.scaleX !== 1 ||
+    l.pegawai.scaleY !== 1 ||
+    l.pegawai.offsetX !== 0 ||
+    l.pegawai.offsetY !== 0 ||
+    l.pegawai.rotate !== 0
+  );
+}
 
 function normalizeRhkList(list) {
   if (!Array.isArray(list)) return [];
@@ -231,17 +283,25 @@ function packProfileForSheets(profile) {
   const b2 = String(profile.kopBaris2 || '').split('\n')[0].trim();
   const b3 = String(profile.kopBaris3 || '').trim();
   const rhkList = normalizeRhkList(profile.rhkList);
-  const packedRhk = rhkList.length > 0 ? RHK_STORAGE_PREFIX + JSON.stringify(rhkList) : '';
+  const ttdLayout = normalizeTtdLayout(profile.ttdLayout);
+  const hasMeta = rhkList.length > 0 || isTtdLayoutCustom(ttdLayout);
+  const packedMeta = hasMeta
+    ? META_STORAGE_PREFIX + JSON.stringify({ rhk: rhkList, ttd: ttdLayout })
+    : '';
   const logoLeft = String(profile.logoDataUrl || '').split(LOGO_KANAN_SEP)[0].trim();
   const logoRight = String(profile.logoKananDataUrl || '').trim();
-  const packedLogo = logoRight ? logoLeft + LOGO_KANAN_SEP + logoRight : logoLeft;
+  const ttdAtasan = String(profile.ttdAtasanDataUrl || '').split(STEMPEL_SEP)[0].trim();
+  const stempel = String(profile.stempelDataUrl || '').trim();
   return Object.assign({}, profile, {
     kopBaris2: b3 ? b2 + '\n' + b3 : b2,
     kopBaris3: b3,
-    logoDataUrl: packedLogo,
+    logoDataUrl: logoLeft,
     logoKananDataUrl: logoRight,
-    pangkatAtasan: packedRhk,
+    ttdAtasanDataUrl: ttdAtasan,
+    stempelDataUrl: stempel,
+    pangkatAtasan: packedMeta,
     rhkList: rhkList,
+    ttdLayout: ttdLayout,
   });
 }
 
@@ -267,9 +327,33 @@ function unpackProfileFromSheets(raw) {
     p.logoKananDataUrl = rawLogoRight;
   }
 
+  const rawTtdAtasan = String(p.ttdAtasanDataUrl || '');
+  const rawStempel = String(p.stempelDataUrl || '').trim();
+  if (rawTtdAtasan.indexOf(STEMPEL_SEP) !== -1) {
+    const ttdParts = rawTtdAtasan.split(STEMPEL_SEP);
+    p.ttdAtasanDataUrl = String(ttdParts[0] || '').trim();
+    p.stempelDataUrl = rawStempel || String(ttdParts[1] || '').trim();
+  } else {
+    p.stempelDataUrl = rawStempel;
+  }
+
   let list = normalizeRhkList(p.rhkList);
+  let ttdLayout = normalizeTtdLayout(p.ttdLayout);
   const rawPangkatAtasan = String(p.pangkatAtasan || '');
-  if (rawPangkatAtasan.indexOf(RHK_STORAGE_PREFIX) === 0) {
+  if (rawPangkatAtasan.indexOf(META_STORAGE_PREFIX) === 0) {
+    try {
+      const parsedMeta = JSON.parse(rawPangkatAtasan.slice(META_STORAGE_PREFIX.length));
+      if (parsedMeta && Array.isArray(parsedMeta.rhk) && list.length === 0) {
+        list = normalizeRhkList(parsedMeta.rhk);
+      }
+      if (parsedMeta && parsedMeta.ttd) {
+        ttdLayout = normalizeTtdLayout(parsedMeta.ttd);
+      }
+    } catch (e) {
+      // ignore malformed json
+    }
+    p.pangkatAtasan = '';
+  } else if (rawPangkatAtasan.indexOf(RHK_STORAGE_PREFIX) === 0) {
     try {
       const parsed = JSON.parse(rawPangkatAtasan.slice(RHK_STORAGE_PREFIX.length));
       if (list.length === 0) {
@@ -281,6 +365,7 @@ function unpackProfileFromSheets(raw) {
     p.pangkatAtasan = '';
   }
   p.rhkList = list;
+  p.ttdLayout = ttdLayout;
   return p;
 }
 

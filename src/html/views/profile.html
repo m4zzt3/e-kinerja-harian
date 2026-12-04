@@ -101,7 +101,7 @@
           <label class="mb-1.5 block text-xs font-semibold text-stone-600">NIP Atasan Langsung</label>
           <input type="text" x-model="profileForm.nipAtasan" placeholder="Contoh: 19780321 200501 2 009" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 font-mono text-sm text-ink focus:border-brand-600 focus:outline-none" />
         </div>
-        <div>
+        <div class="sm:col-span-2">
           <label class="mb-1.5 block text-xs font-semibold text-stone-600">Jabatan Atasan Langsung</label>
           <input type="text" x-model="profileForm.jabatanAtasan" placeholder="Contoh: Kepala Bidang Aplikasi Informatika" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
         </div>
@@ -127,7 +127,239 @@
             </template>
           </div>
         </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">
+            Gambar Stempel Instansi <span class="font-normal text-stone-400">(PNG transparan disarankan)</span>
+          </label>
+          <div class="flex items-center gap-3">
+            <input type="file" accept="image/*" x-ref="stempelInput" @change="uploadProfileAsset($event, 'stempelDataUrl')" class="hidden" />
+            <template x-if="profileForm.stempelDataUrl">
+              <div class="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5">
+                <img :src="profileForm.stempelDataUrl" alt="Stempel Instansi" class="h-10 w-10 object-contain" />
+                <button type="button" @click="profileForm.stempelDataUrl = ''" class="rounded-lg p-1.5 text-stone-500 hover:bg-red-50 hover:text-red-600" title="Hapus gambar stempel">
+                  <i class="fa-regular fa-trash-can text-xs"></i>
+                </button>
+              </div>
+            </template>
+            <template x-if="!profileForm.stempelDataUrl">
+              <button type="button" @click="$refs.stempelInput.click()" class="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2 text-xs font-medium text-stone-700 transition hover:bg-stone-100">
+                <i class="fa-solid fa-stamp text-brand-700"></i>
+                Unggah Gambar Stempel
+              </button>
+            </template>
+          </div>
+        </div>
       </div>
+
+      <!-- LIVE INTERACTIVE STUDIO: PREVIEW & ATUR TTD + STEMPEL LANGSUNG DI KERTAS -->
+      <template x-if="profileForm.ttdAtasanDataUrl || profileForm.stempelDataUrl || profileForm.ttdPegawaiDataUrl">
+        <div class="mt-5 border-t border-stone-100 pt-5">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-ink">Preview &amp; Atur Tanda Tangan dan Stempel</h3>
+              <p class="text-xs text-stone-500">
+                Tarik langsung di kertas: <strong>seret tengah</strong> untuk geser, <strong>tarik pojok</strong> ubah skala, <strong>tarik sisi</strong> ubah lebar/tinggi bebas, <strong>tarik ikon atas</strong> untuk putar.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <template x-if="profileForm.ttdAtasanDataUrl">
+                <button type="button" @click="resetTtdLayout('atasan')" class="rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-600 transition hover:bg-stone-100">
+                  Reset TTD Atasan
+                </button>
+              </template>
+              <template x-if="profileForm.stempelDataUrl">
+                <button type="button" @click="resetTtdLayout('stempel')" class="rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-600 transition hover:bg-stone-100">
+                  Reset Stempel
+                </button>
+              </template>
+              <template x-if="profileForm.ttdPegawaiDataUrl">
+                <button type="button" @click="resetTtdLayout('pegawai')" class="rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-600 transition hover:bg-stone-100">
+                  Reset TTD Pegawai
+                </button>
+              </template>
+            </div>
+          </div>
+
+          <!-- Paper Canvas Preview for TTD & Stempel (Direct Drag, 8-Point Resize & Rotate Handles) -->
+          <div class="overflow-x-auto">
+            <div
+              @pointerdown="if (!$event.target.closest('[data-ttd-box]')) selectedTtd = null"
+              class="print-sheet mx-auto min-w-[540px] max-w-[740px] rounded-xl border border-stone-300 bg-white px-8 py-12 text-[#141716] shadow-soft"
+              :class="profileForm.fontFamily === 'helvetica' ? 'paper-doc-helvetica' : 'paper-doc-times'"
+            >
+              <div class="grid grid-cols-2 gap-8 text-center text-xs">
+                <!-- ATASAN + STEMPEL SLOT -->
+                <div class="flex flex-col items-center">
+                  <p>Mengetahui,</p>
+                  <p x-text="(profileForm.jabatanAtasan || '').trim() || 'Atasan Langsung,'"></p>
+                  <div class="relative my-2 flex h-[66px] w-44 items-center justify-center overflow-visible rounded border border-dashed border-stone-300/70">
+                    <!-- TTD ATASAN -->
+                    <template x-if="profileForm.ttdAtasanDataUrl">
+                      <div
+                        data-ttd-box="atasan"
+                        :style="getTtdBoxStyle('atasan')"
+                        @pointerdown.stop.prevent="startDragTtd('atasan', $event)"
+                        class="group absolute shrink-0 touch-none select-none"
+                        :class="[
+                          selectedTtd === 'atasan' ? 'z-30 ring-1 ring-brand-600' : 'z-20 hover:ring-1 hover:ring-brand-500/80',
+                          draggingTtd === 'atasan' ? 'cursor-grabbing' : 'cursor-grab'
+                        ]"
+                        title="TTD Atasan — geser, tarik pojok/sisi ubah ukuran, tarik ikon atas untuk putar"
+                      >
+                        <img
+                          :src="profileForm.ttdAtasanDataUrl"
+                          @load="onTtdImageLoad('atasan', $event)"
+                          alt="Tanda tangan atasan"
+                          draggable="false"
+                          class="pointer-events-none h-full w-full select-none object-fill"
+                        />
+                        <!-- Rotate Knob -->
+                        <div
+                          class="absolute -top-7 left-1/2 flex -translate-x-1/2 flex-col items-center transition-opacity"
+                          :class="selectedTtd === 'atasan' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"
+                        >
+                          <button
+                            type="button"
+                            @pointerdown.stop.prevent="startRotateTtd('atasan', $event)"
+                            class="flex h-5 w-5 cursor-ew-resize items-center justify-center rounded-full border border-brand-700 bg-white text-[9px] text-brand-700 shadow-sm hover:bg-brand-50"
+                            title="Tarik untuk memutar TTD Atasan"
+                          >
+                            <i class="fa-solid fa-rotate-right"></i>
+                          </button>
+                          <div class="h-2 w-px bg-brand-600"></div>
+                        </div>
+                        <!-- 4 Corner Handles -->
+                        <span @pointerdown.stop.prevent="startResizeTtd('atasan', 'nw', $event)" class="absolute -left-1.5 -top-1.5 h-3 w-3 cursor-nwse-resize rounded-full border-2 border-brand-700 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'atasan' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('atasan', 'ne', $event)" class="absolute -right-1.5 -top-1.5 h-3 w-3 cursor-nesw-resize rounded-full border-2 border-brand-700 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'atasan' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('atasan', 'sw', $event)" class="absolute -bottom-1.5 -left-1.5 h-3 w-3 cursor-nesw-resize rounded-full border-2 border-brand-700 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'atasan' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('atasan', 'se', $event)" class="absolute -bottom-1.5 -right-1.5 h-3 w-3 cursor-nwse-resize rounded-full border-2 border-brand-700 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'atasan' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"></span>
+                        <!-- 4 Side Stretch Handles -->
+                        <span @pointerdown.stop.prevent="startResizeTtd('atasan', 'w', $event)" class="absolute -left-1 top-1/2 h-4 w-2 -translate-y-1/2 cursor-ew-resize rounded-full border border-brand-700 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'atasan' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'" title="Tarik untuk ubah lebar"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('atasan', 'e', $event)" class="absolute -right-1 top-1/2 h-4 w-2 -translate-y-1/2 cursor-ew-resize rounded-full border border-brand-700 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'atasan' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'" title="Tarik untuk ubah lebar"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('atasan', 'n', $event)" class="absolute -top-1 left-1/2 h-2 w-4 -translate-x-1/2 cursor-ns-resize rounded-full border border-brand-700 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'atasan' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'" title="Tarik untuk ubah tinggi"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('atasan', 's', $event)" class="absolute -bottom-1 left-1/2 h-2 w-4 -translate-x-1/2 cursor-ns-resize rounded-full border border-brand-700 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'atasan' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'" title="Tarik untuk ubah tinggi"></span>
+                      </div>
+                    </template>
+
+                    <!-- STEMPEL INSTANSI -->
+                    <template x-if="profileForm.stempelDataUrl">
+                      <div
+                        data-ttd-box="stempel"
+                        :style="getTtdBoxStyle('stempel')"
+                        @pointerdown.stop.prevent="startDragTtd('stempel', $event)"
+                        class="group absolute shrink-0 touch-none select-none"
+                        :class="[
+                          selectedTtd === 'stempel' ? 'z-30 ring-1 ring-indigo-600' : 'z-20 hover:ring-1 hover:ring-indigo-500/80',
+                          draggingTtd === 'stempel' ? 'cursor-grabbing' : 'cursor-grab'
+                        ]"
+                        title="Stempel Instansi — geser, tarik pojok/sisi ubah ukuran, tarik ikon atas untuk putar"
+                      >
+                        <img
+                          :src="profileForm.stempelDataUrl"
+                          @load="onTtdImageLoad('stempel', $event)"
+                          alt="Stempel instansi"
+                          draggable="false"
+                          class="pointer-events-none h-full w-full select-none object-fill"
+                        />
+                        <!-- Rotate Knob -->
+                        <div
+                          class="absolute -top-7 left-1/2 flex -translate-x-1/2 flex-col items-center transition-opacity"
+                          :class="selectedTtd === 'stempel' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"
+                        >
+                          <button
+                            type="button"
+                            @pointerdown.stop.prevent="startRotateTtd('stempel', $event)"
+                            class="flex h-5 w-5 cursor-ew-resize items-center justify-center rounded-full border border-indigo-600 bg-white text-[9px] text-indigo-600 shadow-sm hover:bg-indigo-50"
+                            title="Tarik untuk memutar Stempel"
+                          >
+                            <i class="fa-solid fa-rotate-right"></i>
+                          </button>
+                          <div class="h-2 w-px bg-indigo-500"></div>
+                        </div>
+                        <!-- 4 Corner Handles -->
+                        <span @pointerdown.stop.prevent="startResizeTtd('stempel', 'nw', $event)" class="absolute -left-1.5 -top-1.5 h-3 w-3 cursor-nwse-resize rounded-full border-2 border-indigo-600 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'stempel' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('stempel', 'ne', $event)" class="absolute -right-1.5 -top-1.5 h-3 w-3 cursor-nesw-resize rounded-full border-2 border-indigo-600 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'stempel' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('stempel', 'sw', $event)" class="absolute -bottom-1.5 -left-1.5 h-3 w-3 cursor-nesw-resize rounded-full border-2 border-indigo-600 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'stempel' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('stempel', 'se', $event)" class="absolute -bottom-1.5 -right-1.5 h-3 w-3 cursor-nwse-resize rounded-full border-2 border-indigo-600 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'stempel' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"></span>
+                        <!-- 4 Side Stretch Handles -->
+                        <span @pointerdown.stop.prevent="startResizeTtd('stempel', 'w', $event)" class="absolute -left-1 top-1/2 h-4 w-2 -translate-y-1/2 cursor-ew-resize rounded-full border border-indigo-600 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'stempel' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'" title="Tarik untuk ubah lebar"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('stempel', 'e', $event)" class="absolute -right-1 top-1/2 h-4 w-2 -translate-y-1/2 cursor-ew-resize rounded-full border border-indigo-600 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'stempel' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'" title="Tarik untuk ubah lebar"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('stempel', 'n', $event)" class="absolute -top-1 left-1/2 h-2 w-4 -translate-x-1/2 cursor-ns-resize rounded-full border border-indigo-600 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'stempel' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'" title="Tarik untuk ubah tinggi"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('stempel', 's', $event)" class="absolute -bottom-1 left-1/2 h-2 w-4 -translate-x-1/2 cursor-ns-resize rounded-full border border-indigo-600 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'stempel' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'" title="Tarik untuk ubah tinggi"></span>
+                      </div>
+                    </template>
+
+                    <template x-if="!profileForm.ttdAtasanDataUrl && !profileForm.stempelDataUrl">
+                      <span class="text-[10px] italic text-stone-400">Belum ada TTD / Stempel</span>
+                    </template>
+                  </div>
+                  <p class="relative z-10 font-bold underline" x-text="(profileForm.namaAtasan || '').trim() || '........................................'"></p>
+                  <p class="relative z-10 mt-0.5" x-text="(profileForm.nipAtasan || '').trim() ? 'NIP. ' + profileForm.nipAtasan : 'NIP. -'"></p>
+                </div>
+
+                <!-- PEGAWAI SLOT -->
+                <div class="flex flex-col items-center">
+                  <p x-text="((profileForm.kota || '').trim() ? profileForm.kota.trim() + ', ' : '') + formatTanggalIndo(getTodayIso())"></p>
+                  <p>Pegawai yang Melaporkan,</p>
+                  <div class="relative my-2 flex h-[66px] w-44 items-center justify-center overflow-visible rounded border border-dashed border-stone-300/70">
+                    <template x-if="profileForm.ttdPegawaiDataUrl">
+                      <div
+                        data-ttd-box="pegawai"
+                        :style="getTtdBoxStyle('pegawai')"
+                        @pointerdown.stop.prevent="startDragTtd('pegawai', $event)"
+                        class="group absolute shrink-0 touch-none select-none"
+                        :class="[
+                          selectedTtd === 'pegawai' ? 'z-30 ring-1 ring-brand-600' : 'z-20 hover:ring-1 hover:ring-brand-500/80',
+                          draggingTtd === 'pegawai' ? 'cursor-grabbing' : 'cursor-grab'
+                        ]"
+                        title="TTD Pegawai — geser, tarik pojok/sisi ubah ukuran, tarik ikon atas untuk putar"
+                      >
+                        <img
+                          :src="profileForm.ttdPegawaiDataUrl"
+                          @load="onTtdImageLoad('pegawai', $event)"
+                          alt="Tanda tangan pegawai"
+                          draggable="false"
+                          class="pointer-events-none h-full w-full select-none object-fill"
+                        />
+                        <!-- Rotate Knob -->
+                        <div
+                          class="absolute -top-7 left-1/2 flex -translate-x-1/2 flex-col items-center transition-opacity"
+                          :class="selectedTtd === 'pegawai' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"
+                        >
+                          <button
+                            type="button"
+                            @pointerdown.stop.prevent="startRotateTtd('pegawai', $event)"
+                            class="flex h-5 w-5 cursor-ew-resize items-center justify-center rounded-full border border-brand-700 bg-white text-[9px] text-brand-700 shadow-sm hover:bg-brand-50"
+                            title="Tarik untuk memutar TTD Pegawai"
+                          >
+                            <i class="fa-solid fa-rotate-right"></i>
+                          </button>
+                          <div class="h-2 w-px bg-brand-600"></div>
+                        </div>
+                        <!-- 4 Corner Handles -->
+                        <span @pointerdown.stop.prevent="startResizeTtd('pegawai', 'nw', $event)" class="absolute -left-1.5 -top-1.5 h-3 w-3 cursor-nwse-resize rounded-full border-2 border-brand-700 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'pegawai' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('pegawai', 'ne', $event)" class="absolute -right-1.5 -top-1.5 h-3 w-3 cursor-nesw-resize rounded-full border-2 border-brand-700 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'pegawai' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('pegawai', 'sw', $event)" class="absolute -bottom-1.5 -left-1.5 h-3 w-3 cursor-nesw-resize rounded-full border-2 border-brand-700 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'pegawai' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('pegawai', 'se', $event)" class="absolute -bottom-1.5 -right-1.5 h-3 w-3 cursor-nwse-resize rounded-full border-2 border-brand-700 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'pegawai' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"></span>
+                        <!-- 4 Side Stretch Handles -->
+                        <span @pointerdown.stop.prevent="startResizeTtd('pegawai', 'w', $event)" class="absolute -left-1 top-1/2 h-4 w-2 -translate-y-1/2 cursor-ew-resize rounded-full border border-brand-700 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'pegawai' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'" title="Tarik untuk ubah lebar"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('pegawai', 'e', $event)" class="absolute -right-1 top-1/2 h-4 w-2 -translate-y-1/2 cursor-ew-resize rounded-full border border-brand-700 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'pegawai' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'" title="Tarik untuk ubah lebar"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('pegawai', 'n', $event)" class="absolute -top-1 left-1/2 h-2 w-4 -translate-x-1/2 cursor-ns-resize rounded-full border border-brand-700 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'pegawai' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'" title="Tarik untuk ubah tinggi"></span>
+                        <span @pointerdown.stop.prevent="startResizeTtd('pegawai', 's', $event)" class="absolute -bottom-1 left-1/2 h-2 w-4 -translate-x-1/2 cursor-ns-resize rounded-full border border-brand-700 bg-white shadow-sm transition-opacity" :class="selectedTtd === 'pegawai' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'" title="Tarik untuk ubah tinggi"></span>
+                      </div>
+                    </template>
+                    <template x-if="!profileForm.ttdPegawaiDataUrl">
+                      <span class="text-[10px] italic text-stone-400">Belum ada TTD</span>
+                    </template>
+                  </div>
+                  <p class="relative z-10 font-bold underline" x-text="(profileForm.nama || '').trim() || '........................................'"></p>
+                  <p class="relative z-10 mt-0.5" x-text="(profileForm.nip || '').trim() ? 'NIP. ' + profileForm.nip : 'NIP. -'"></p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
     </section>
 
     <!-- 3. KOP SURAT & JUDUL DOKUMEN -->
@@ -233,6 +465,75 @@
           <div>
             <label class="mb-1.5 block text-xs font-semibold text-stone-600">Judul PDF Rekap (Multi-Hari / Bulanan)</label>
             <input type="text" x-model="profileForm.judulLaporanRekap" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+          </div>
+        </div>
+      </div>
+
+      <!-- LIVE PREVIEW KOP SURAT -->
+      <div class="mt-5 border-t border-stone-100 pt-5">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-semibold text-ink">Preview Kop Surat PDF</h3>
+            <p class="text-xs text-stone-500">Tampilan kop surat dan judul dokumen akan langsung muncul persis seperti ini di PDF.</p>
+          </div>
+          <template x-if="!profileForm.tampilkanKop">
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
+              <i class="fa-solid fa-eye-slash text-[10px]"></i>
+              Kop sedang disembunyikan di PDF
+            </span>
+          </template>
+        </div>
+
+        <div class="overflow-x-auto">
+          <div
+            class="print-sheet mx-auto min-w-[540px] max-w-[740px] rounded-xl border border-stone-300 bg-white px-8 py-6 text-[#141716] shadow-soft transition-opacity"
+            :class="[profileForm.fontFamily === 'helvetica' ? 'paper-doc-helvetica' : 'paper-doc-times', !profileForm.tampilkanKop ? 'opacity-50' : '']"
+          >
+            <template x-if="(profileForm.kopBaris1 || '').trim() || (profileForm.kopBaris2 || '').trim() || (profileForm.kopBaris3 || '').trim() || (profileForm.kopAlamat || '').trim() || profileForm.logoDataUrl || profileForm.logoKananDataUrl">
+              <header class="mb-4 border-b-[3px] border-double border-black pb-3">
+                <div class="flex items-center gap-4">
+                  <template x-if="profileForm.logoDataUrl">
+                    <div class="flex h-20 w-20 shrink-0 items-center justify-center">
+                      <img :src="profileForm.logoDataUrl" alt="Preview Logo Kiri" class="max-h-20 max-w-20 object-contain" />
+                    </div>
+                  </template>
+                  <div class="flex-1 text-center">
+                    <template x-if="(profileForm.kopBaris1 || '').trim()">
+                      <p class="text-sm font-bold uppercase tracking-wide" x-text="profileForm.kopBaris1"></p>
+                    </template>
+                    <template x-if="(profileForm.kopBaris2 || '').trim()">
+                      <p
+                        class="font-bold uppercase tracking-wide"
+                        :class="(profileForm.kopBaris3 || '').trim() ? 'text-[15px]' : 'text-base'"
+                        x-text="profileForm.kopBaris2"
+                      ></p>
+                    </template>
+                    <template x-if="(profileForm.kopBaris3 || '').trim()">
+                      <p class="text-base font-bold uppercase tracking-wide" x-text="profileForm.kopBaris3"></p>
+                    </template>
+                    <template x-if="(profileForm.kopAlamat || '').trim()">
+                      <p class="mt-0.5 whitespace-pre-line text-[11px] leading-snug text-stone-700" x-text="profileForm.kopAlamat"></p>
+                    </template>
+                  </div>
+                  <template x-if="profileForm.logoKananDataUrl">
+                    <div class="flex h-20 w-20 shrink-0 items-center justify-center">
+                      <img :src="profileForm.logoKananDataUrl" alt="Preview Logo Kanan" class="max-h-20 max-w-20 object-contain" />
+                    </div>
+                  </template>
+                </div>
+              </header>
+            </template>
+
+            <template x-if="!((profileForm.kopBaris1 || '').trim() || (profileForm.kopBaris2 || '').trim() || (profileForm.kopBaris3 || '').trim() || (profileForm.kopAlamat || '').trim() || profileForm.logoDataUrl || profileForm.logoKananDataUrl)">
+              <div class="mb-4 rounded-lg border border-dashed border-stone-300 px-4 py-5 text-center text-xs italic text-stone-400">
+                Isi baris kop surat atau unggah logo di atas untuk melihat preview kop secara langsung.
+              </div>
+            </template>
+
+            <div class="text-center">
+              <p class="text-sm font-bold uppercase tracking-wide underline" x-text="(profileForm.judulLaporanHarian || '').trim() || 'LAPORAN KINERJA HARIAN PEGAWAI'"></p>
+              <p class="mt-0.5 text-[11px] text-stone-600" x-text="'Rekap: ' + ((profileForm.judulLaporanRekap || '').trim() || 'REKAPITULASI LAPORAN KINERJA HARIAN')"></p>
+            </div>
           </div>
         </div>
       </div>

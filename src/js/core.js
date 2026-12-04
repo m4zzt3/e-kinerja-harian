@@ -61,11 +61,13 @@ const coreMethods = {
   async loadWorkspaceWithCache() {
     if (!this.session || !this.workspaceOwner || !this.workspaceOwner.id) return;
     const uid = this.workspaceOwner.id;
+    this.loadTtdLayout(uid);
 
     const cached = await getCachedWorkspaceLocal(uid);
     if (cached.hasCache) {
       this.profile = Object.assign(createDefaultProfile(), cached.profile);
       this.profileForm = Object.assign(createDefaultProfile(), cached.profile);
+      this.syncTtdLayoutFromProfile(this.profile);
       this.activities = cached.activities;
       // Silent background refresh so UI opens instantaneously
       void this.refreshWorkspace(true);
@@ -85,6 +87,7 @@ const coreMethods = {
       const data = await fetchUserWorkspaceApi(this.session, uid);
       this.profile = Object.assign(createDefaultProfile(), data.profile || {});
       this.profileForm = Object.assign(createDefaultProfile(), data.profile || {});
+      this.syncTtdLayoutFromProfile(this.profile);
       this.activities = data.activities || [];
     } catch (err) {
       const msg = err && err.message ? err.message : 'Gagal memuat ruang dokumen.';

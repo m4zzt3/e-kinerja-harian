@@ -16,6 +16,14 @@ const DEFAULT_SATUAN_OPTIONS = [
   'Unit',
 ];
 
+function createDefaultTtdLayout() {
+  return {
+    atasan: { scale: 1, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, rotate: 0 },
+    stempel: { scale: 1, scaleX: 1, scaleY: 1, offsetX: -12, offsetY: 0, rotate: 0 },
+    pegawai: { scale: 1, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, rotate: 0 },
+  };
+}
+
 function createDefaultProfile() {
   return {
     nama: '',
@@ -32,6 +40,7 @@ function createDefaultProfile() {
     pangkatAtasan: '',
     jabatanAtasan: '',
     ttdAtasanDataUrl: '',
+    stempelDataUrl: '',
 
     tampilkanKop: false,
     logoDataUrl: '',
@@ -49,6 +58,7 @@ function createDefaultProfile() {
     judulLaporanHarian: 'LAPORAN KINERJA HARIAN',
     judulLaporanRekap: 'REKAPITULASI LAPORAN KINERJA HARIAN',
     rhkList: [],
+    ttdLayout: createDefaultTtdLayout(),
   };
 }
 
@@ -92,6 +102,8 @@ function createInitialState() {
       search: '',
     },
     confirmDeleteActivityId: null,
+    deletingActivityId: null,
+    removingActivityId: null,
 
     // Activity Modal
     satuanOptions: DEFAULT_SATUAN_OPTIONS,
@@ -130,6 +142,14 @@ function createInitialState() {
       tanggalTandaTangan: today,
       photoLayout: (typeof localStorage !== 'undefined' && localStorage.getItem('EKH_PHOTO_LAYOUT')) || 'auto',
     },
+    ttdLayout: createDefaultTtdLayout(),
+    ttdNaturalDims: {
+      atasan: { w: 139, h: 66 },
+      stempel: { w: 124, h: 124 },
+      pegawai: { w: 139, h: 66 },
+    },
+    selectedTtd: null,
+    draggingTtd: null,
     isExportingPdf: false,
     lastExportResult: null,
     exportError: '',

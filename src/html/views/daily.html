@@ -181,7 +181,12 @@
         <!-- Activity Rows -->
         <div class="divide-y divide-stone-100">
           <template x-for="(item, idx) in group.items" :key="item.id">
-            <div class="flex flex-col gap-3 px-4 py-4 transition hover:bg-stone-50/60 sm:flex-row sm:items-start sm:justify-between">
+            <div
+              class="flex flex-col gap-3 px-4 py-4 transition-all duration-300 ease-out sm:flex-row sm:items-start sm:justify-between"
+              :class="removingActivityId === item.id
+                ? 'pointer-events-none translate-x-6 scale-[0.98] bg-red-50/70 opacity-0'
+                : (deletingActivityId === item.id ? 'pointer-events-none bg-red-50/40 opacity-60' : 'hover:bg-stone-50/60')"
+            >
               <div class="min-w-0 flex-1 space-y-2">
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="inline-flex h-5 w-5 items-center justify-center rounded-md bg-stone-100 font-mono text-xs font-semibold text-stone-600" x-text="idx + 1"></span>
@@ -230,15 +235,25 @@
 
               <!-- Row Actions -->
               <div class="flex shrink-0 items-center gap-1.5 self-end sm:self-start">
-                <template x-if="confirmDeleteActivityId === item.id">
+                <template x-if="confirmDeleteActivityId === item.id || deletingActivityId === item.id">
                   <div class="flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-2.5 py-1.5">
-                    <span class="text-xs font-medium text-red-800">Hapus?</span>
-                    <button type="button" @click="deleteActivityById(item.id)" class="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700">Ya</button>
-                    <button type="button" @click="confirmDeleteActivityId = null" class="rounded-lg bg-white px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">Batal</button>
+                    <template x-if="deletingActivityId === item.id">
+                      <span class="inline-flex items-center gap-1.5 px-1 text-xs font-semibold text-red-700">
+                        <i class="fa-solid fa-circle-notch fa-spin"></i>
+                        Menghapus...
+                      </span>
+                    </template>
+                    <template x-if="deletingActivityId !== item.id">
+                      <div class="flex items-center gap-1.5">
+                        <span class="text-xs font-medium text-red-800">Hapus?</span>
+                        <button type="button" @click="deleteActivityById(item.id)" class="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-red-700">Ya</button>
+                        <button type="button" @click="confirmDeleteActivityId = null" class="rounded-lg bg-white px-2 py-1 text-xs font-medium text-stone-700 transition hover:bg-stone-100">Batal</button>
+                      </div>
+                    </template>
                   </div>
                 </template>
 
-                <template x-if="confirmDeleteActivityId !== item.id">
+                <template x-if="confirmDeleteActivityId !== item.id && deletingActivityId !== item.id">
                   <div class="flex items-center gap-1">
                     <button
                       type="button"

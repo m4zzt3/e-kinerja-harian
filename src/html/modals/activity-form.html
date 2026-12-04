@@ -5,6 +5,7 @@
     aria-modal="true"
     @click.self="closeActivityModal()"
     @keydown.escape.window="if (!picker.type) closeActivityModal()"
+    @paste.window="handleActivityModalPaste($event)"
   >
     <div class="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-paper shadow-2xl sm:rounded-2xl">
       <!-- Header -->
@@ -194,7 +195,16 @@
                 <span class="text-sm font-semibold text-ink">Lampiran Foto Dokumentasi</span>
                 <span class="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600" x-text="(activityModal.form.photos || []).length + ' foto'"></span>
               </div>
-              <span class="text-xs text-stone-500">Otomatis dikompresi agar ukuran PDF tetap ringan</span>
+              <button
+                type="button"
+                :disabled="activityModal.isUploadingPhoto"
+                @click="pastePhotoFromClipboardButton()"
+                class="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-800 transition hover:bg-brand-100 disabled:opacity-60"
+                title="Tempel gambar / screenshot dari clipboard (Ctrl+V)"
+              >
+                <i class="fa-regular fa-clipboard"></i>
+                <span>Tempel Clipboard (Ctrl+V)</span>
+              </button>
             </div>
 
             <div
@@ -222,8 +232,8 @@
               <template x-if="!activityModal.isUploadingPhoto">
                 <div>
                   <i class="fa-regular fa-images mb-1.5 text-xl text-brand-700"></i>
-                  <p class="text-sm font-medium text-ink">Klik untuk pilih foto atau seret gambar ke sini</p>
-                  <p class="mt-0.5 text-xs text-stone-500">Mendukung JPG, PNG, WEBP — bisa pilih beberapa foto sekaligus</p>
+                  <p class="text-sm font-medium text-ink">Klik pilih foto, seret gambar, atau tekan <kbd class="rounded border border-stone-300 bg-white px-1.5 py-0.5 font-mono text-[11px]">Ctrl+V</kbd></p>
+                  <p class="mt-0.5 text-xs text-stone-500">Mendukung JPG, PNG, WEBP &amp; screenshot clipboard — otomatis dikompresi ringan</p>
                 </div>
               </template>
             </div>

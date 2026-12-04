@@ -90,7 +90,17 @@ var HEADERS = {
     'Chunk4',
     'CreatedAt',
   ],
+  ProfileAssets: [
+    'AssetKey',
+    'UserID',
+    'Field',
+    'ChunkIndex',
+    'Data',
+    'UpdatedAt',
+  ],
 };
+
+var ASSET_REF_PREFIX = '__ASSET__:';
 
 var ALLOWED_ACTIONS = [
   'ping',
@@ -204,6 +214,7 @@ function setupDatabase() {
   ensureSheet_(ss, 'Profiles', HEADERS.Profiles);
   ensureSheet_(ss, 'Activities', HEADERS.Activities);
   ensureSheet_(ss, 'Photos', HEADERS.Photos);
+  ensureSheet_(ss, 'ProfileAssets', HEADERS.ProfileAssets);
 
   // Seed default Super Admin if Users sheet has no rows
   if (usersSheet.getLastRow() <= 1) {
@@ -313,7 +324,92 @@ function mapUserPublic_(row) {
   };
 }
 
-function mapProfileRow_(row, fallbackUser) {
+function loadProfileAssetsMap_(userId) {
+  var ss = getSpreadsheet_();
+  var sheet = ss.getSheetByName('ProfileAssets');
+  if (!sheet || sheet.getLastRow() <= 1) return {};
+  var rows = readSheetObjects_('ProfileAssets');
+  var buckets = {};
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    if (String(r.UserID) !== String(userId)) continue;
+    var field = String(r.Field || '');
+    if (!field) continue;
+    if (!buckets[field]) buckets[field] = [];
+    buckets[field].push({
+      idx: Number(r.ChunkIndex) || 0,
+      data: String(r.Data || ''),
+    });
+  }
+  var out = {};
+  var fields = Object.keys(buckets);
+  for (var f = 0; f < fields.length; f++) {
+    var key = fields[f];
+    buckets[key].sort(function (a, b) {
+      return a.idx - b.idx;
+    });
+    var joined = '';
+    for (var j = 0; j < buckets[key].length; j++) {
+      joined += buckets[key][j].data;
+    }
+    out[key] = joined;
+  }
+  return out;
+}
+
+function resolveProfileAsset_(rawVal, field, assetsMap) {
+  var s = String(rawVal || '');
+  if (s === ASSET_REF_PREFIX + field) {
+    return (assetsMap && assetsMap[field]) || '';
+  }
+  return s;
+}
+
+function saveProfileAssetChunks_(ss, userId, field, fullStr, now, forceAssetSheet) {
+  var str = String(fullStr || '');
+  var assetSheet = ensureSheet_(ss, 'ProfileAssets', HEADERS.ProfileAssets);
+  var existing = readSheetObjects_('ProfileAssets');
+  var toDelete = [];
+  for (var i = 0; i < existing.length; i++) {
+    if (String(existing[i].UserID) === String(userId) && String(existing[i].Field) === String(field)) {
+      toDelete.push(existing[i]._rowIndex);
+    }
+  }
+  toDelete.sort(function (a, b) {
+    return b - a;
+  });
+  for (var d = 0; d < toDelete.length; d++) {
+    assetSheet.deleteRow(toDelete[d]);
+  }
+
+  if (!str) return '';
+  if (!forceAssetSheet && str.length <= CHUNK_SIZE) {
+    return str;
+  }
+
+  var chunkRows = [];
+  var idx = 0;
+  for (var pos = 0; pos < str.length; pos += CHUNK_SIZE) {
+    chunkRows.push([
+      String(userId) + ':' + String(field) + ':' + idx,
+      String(userId),
+      String(field),
+      idx,
+      str.slice(pos, pos + CHUNK_SIZE),
+      now,
+    ]);
+    idx++;
+  }
+  if (chunkRows.length > 0) {
+    assetSheet
+      .getRange(assetSheet.getLastRow() + 1, 1, chunkRows.length, HEADERS.ProfileAssets.length)
+      .setValues(chunkRows);
+  }
+  return ASSET_REF_PREFIX + field;
+}
+
+function mapProfileRow_(row, fallbackUser, assetsMap) {
+  var am = assetsMap || {};
   if (!row) {
     return {
       nama: fallbackUser ? fallbackUser.nama : '',
@@ -329,8 +425,10 @@ function mapProfileRow_(row, fallbackUser) {
       pangkatAtasan: '',
       jabatanAtasan: '',
       ttdAtasanDataUrl: '',
+      stempelDataUrl: '',
       tampilkanKop: false,
       logoDataUrl: '',
+      logoKananDataUrl: '',
       kopBaris1: '',
       kopBaris2: '',
       kopAlamat: '',
@@ -351,14 +449,16 @@ function mapProfileRow_(row, fallbackUser) {
     unitKerja: String(row.UnitKerja || ''),
     instansi: String(row.Instansi || ''),
     kota: String(row.Kota || ''),
-    ttdPegawaiDataUrl: String(row.TtdPegawaiDataUrl || ''),
+    ttdPegawaiDataUrl: resolveProfileAsset_(row.TtdPegawaiDataUrl, 'ttdPegawaiDataUrl', am),
     namaAtasan: String(row.NamaAtasan || ''),
     nipAtasan: String(row.NIPAtasan || ''),
     pangkatAtasan: String(row.PangkatAtasan || ''),
     jabatanAtasan: String(row.JabatanAtasan || ''),
-    ttdAtasanDataUrl: String(row.TtdAtasanDataUrl || ''),
+    ttdAtasanDataUrl: resolveProfileAsset_(row.TtdAtasanDataUrl, 'ttdAtasanDataUrl', am),
+    stempelDataUrl: String(am.stempelDataUrl || ''),
     tampilkanKop: toBool_(row.TampilkanKop),
-    logoDataUrl: String(row.LogoDataUrl || ''),
+    logoDataUrl: resolveProfileAsset_(row.LogoDataUrl, 'logoDataUrl', am),
+    logoKananDataUrl: String(am.logoKananDataUrl || ''),
     kopBaris1: String(row.KopBaris1 || ''),
     kopBaris2: String(row.KopBaris2 || ''),
     kopAlamat: String(row.KopAlamat || ''),
@@ -540,10 +640,12 @@ function getUserWorkspace(targetUserId, requesterId, requesterToken) {
     });
   }
 
+  var assetsMap = loadProfileAssetsMap_(targetUserId);
+
   return {
     success: true,
     user: targetUser,
-    profile: mapProfileRow_(profileRow, targetUser),
+    profile: mapProfileRow_(profileRow, targetUser, assetsMap),
     activities: userActivities,
   };
 }
@@ -581,6 +683,8 @@ function getAdminKopTemplate(requesterId, requesterToken) {
     return { success: false, message: 'Super Admin belum mengatur Kop Surat.' };
   }
 
+  var adminAssets = loadProfileAssetsMap_(adminId);
+
   return {
     success: true,
     kop: {
@@ -588,13 +692,15 @@ function getAdminKopTemplate(requesterId, requesterToken) {
       kopBaris1: String(adminProf.KopBaris1 || ''),
       kopBaris2: String(adminProf.KopBaris2 || ''),
       kopAlamat: String(adminProf.KopAlamat || ''),
-      logoDataUrl: String(adminProf.LogoDataUrl || ''),
+      logoDataUrl: resolveProfileAsset_(adminProf.LogoDataUrl, 'logoDataUrl', adminAssets),
+      logoKananDataUrl: String(adminAssets.logoKananDataUrl || ''),
       instansi: String(adminProf.Instansi || ''),
       kota: String(adminProf.Kota || ''),
       namaAtasan: String(adminProf.NamaAtasan || ''),
       nipAtasan: String(adminProf.NIPAtasan || ''),
       jabatanAtasan: String(adminProf.JabatanAtasan || ''),
-      ttdAtasanDataUrl: String(adminProf.TtdAtasanDataUrl || ''),
+      ttdAtasanDataUrl: resolveProfileAsset_(adminProf.TtdAtasanDataUrl, 'ttdAtasanDataUrl', adminAssets),
+      stempelDataUrl: String(adminAssets.stempelDataUrl || ''),
       paperSize: String(adminProf.PaperSize || 'a4') === 'f4' ? 'f4' : 'a4',
       fontFamily: String(adminProf.FontFamily || 'times') === 'helvetica' ? 'helvetica' : 'times',
     },
@@ -618,6 +724,13 @@ function saveProfile(targetUserId, profileObj, requesterId, requesterToken) {
 
   var p = profileObj || {};
   var now = new Date().toISOString();
+
+  var storedLogo = saveProfileAssetChunks_(ss, targetUserId, 'logoDataUrl', p.logoDataUrl || '', now, false);
+  saveProfileAssetChunks_(ss, targetUserId, 'logoKananDataUrl', p.logoKananDataUrl || '', now, true);
+  var storedTtdPegawai = saveProfileAssetChunks_(ss, targetUserId, 'ttdPegawaiDataUrl', p.ttdPegawaiDataUrl || '', now, false);
+  var storedTtdAtasan = saveProfileAssetChunks_(ss, targetUserId, 'ttdAtasanDataUrl', p.ttdAtasanDataUrl || '', now, false);
+  saveProfileAssetChunks_(ss, targetUserId, 'stempelDataUrl', p.stempelDataUrl || '', now, true);
+
   var rowValues = [
     String(targetUserId),
     String(p.nama || ''),
@@ -642,9 +755,9 @@ function saveProfile(targetUserId, profileObj, requesterId, requesterToken) {
     fromBool_(p.tampilkanLampiranFoto !== false),
     String(p.judulLaporanHarian || 'LAPORAN KINERJA HARIAN'),
     String(p.judulLaporanRekap || 'REKAPITULASI LAPORAN KINERJA HARIAN'),
-    String(p.logoDataUrl || '').slice(0, CHUNK_SIZE),
-    String(p.ttdPegawaiDataUrl || '').slice(0, CHUNK_SIZE),
-    String(p.ttdAtasanDataUrl || '').slice(0, CHUNK_SIZE),
+    storedLogo,
+    storedTtdPegawai,
+    storedTtdAtasan,
     now,
   ];
 
@@ -1005,6 +1118,24 @@ function saveUser(userObj, passwordHash, copyKopFromAdmin, requesterId, requeste
       }
     }
 
+    var copiedLogo = '';
+    var copiedTtdAtasan = '';
+    if (adminKop) {
+      var adminAssetsForCopy = loadProfileAssetsMap_(requesterId);
+      var rawLogoCopy = resolveProfileAsset_(adminKop.LogoDataUrl, 'logoDataUrl', adminAssetsForCopy);
+      var rawLogoKananCopy = String(adminAssetsForCopy.logoKananDataUrl || '');
+      var rawTtdAtasanCopy = resolveProfileAsset_(adminKop.TtdAtasanDataUrl, 'ttdAtasanDataUrl', adminAssetsForCopy);
+      var rawStempelCopy = String(adminAssetsForCopy.stempelDataUrl || '');
+      copiedLogo = saveProfileAssetChunks_(ss, newId, 'logoDataUrl', rawLogoCopy, now, false);
+      if (rawLogoKananCopy) {
+        saveProfileAssetChunks_(ss, newId, 'logoKananDataUrl', rawLogoKananCopy, now, true);
+      }
+      copiedTtdAtasan = saveProfileAssetChunks_(ss, newId, 'ttdAtasanDataUrl', rawTtdAtasanCopy, now, false);
+      if (rawStempelCopy) {
+        saveProfileAssetChunks_(ss, newId, 'stempelDataUrl', rawStempelCopy, now, true);
+      }
+    }
+
     var profSheet = ensureSheet_(ss, 'Profiles', HEADERS.Profiles);
     profSheet.appendRow([
       newId,
@@ -1030,9 +1161,9 @@ function saveUser(userObj, passwordHash, copyKopFromAdmin, requesterId, requeste
       'TRUE',
       'LAPORAN KINERJA HARIAN',
       'REKAPITULASI LAPORAN KINERJA HARIAN',
-      adminKop ? String(adminKop.LogoDataUrl || '') : '',
+      copiedLogo,
       '',
-      adminKop ? String(adminKop.TtdAtasanDataUrl || '') : '',
+      copiedTtdAtasan,
       now,
     ]);
 
@@ -1054,6 +1185,7 @@ function deleteUser(targetUserId, requesterId, requesterToken) {
   var profSheet = ensureSheet_(ss, 'Profiles', HEADERS.Profiles);
   var actSheet = ensureSheet_(ss, 'Activities', HEADERS.Activities);
   var photoSheet = ensureSheet_(ss, 'Photos', HEADERS.Photos);
+  var assetSheet = ensureSheet_(ss, 'ProfileAssets', HEADERS.ProfileAssets);
 
   var delByUid = function (sheet, sheetName) {
     var rows = readSheetObjects_(sheetName);
@@ -1065,6 +1197,7 @@ function deleteUser(targetUserId, requesterId, requesterToken) {
   };
 
   delByUid(photoSheet, 'Photos');
+  delByUid(assetSheet, 'ProfileAssets');
   delByUid(actSheet, 'Activities');
   delByUid(profSheet, 'Profiles');
   delByUid(usersSheet, 'Users');

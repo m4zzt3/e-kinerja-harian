@@ -321,8 +321,8 @@ async function compressPhotoFile(file) {
   }
   const raw = await readFileAsDataUrl(file);
   const img = await loadHtmlImage(raw);
-  let maxDim = 1200;
-  let quality = 0.76;
+  let maxDim = 1600;
+  let quality = 0.78;
   let rendered = renderCanvasDataUrl(img, maxDim, 'image/jpeg', quality);
   let attempts = 0;
   while (rendered.dataUrl.length > MAX_PHOTO_DATAURL_CHARS && attempts < 5) {
@@ -373,6 +373,17 @@ async function shrinkDataUrlToBudget(dataUrl, maxChars) {
   } catch (e) {
     return s;
   }
+}
+
+async function readOriginalAsset(file) {
+  if (!file || !file.type || !file.type.startsWith('image/')) {
+    throw new Error('Pilih file gambar (PNG, JPG, atau WEBP).');
+  }
+  const MAX_RAW_BYTES = 2 * 1024 * 1024; // 2 MB batas aman pengiriman
+  if (file.size > MAX_RAW_BYTES) {
+    throw new Error('Ukuran gambar maksimal 2 MB agar pengiriman ke Google Sheets tetap lancar.');
+  }
+  return readFileAsDataUrl(file);
 }
 
 async function compressBrandAsset(file, maxChars) {

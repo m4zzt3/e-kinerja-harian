@@ -166,6 +166,14 @@ const DEFAULT_SATUAN_OPTIONS = [
   'Unit',
 ];
 
+function createDefaultTtdLayout() {
+  return {
+    atasan: { scale: 1, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, rotate: 0 },
+    stempel: { scale: 1, scaleX: 1, scaleY: 1, offsetX: -12, offsetY: 0, rotate: 0 },
+    pegawai: { scale: 1, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, rotate: 0 },
+  };
+}
+
 function createDefaultProfile() {
   return {
     nama: '',
@@ -182,6 +190,7 @@ function createDefaultProfile() {
     pangkatAtasan: '',
     jabatanAtasan: '',
     ttdAtasanDataUrl: '',
+    stempelDataUrl: '',
 
     tampilkanKop: false,
     logoDataUrl: '',
@@ -199,6 +208,7 @@ function createDefaultProfile() {
     judulLaporanHarian: 'LAPORAN KINERJA HARIAN',
     judulLaporanRekap: 'REKAPITULASI LAPORAN KINERJA HARIAN',
     rhkList: [],
+    ttdLayout: createDefaultTtdLayout(),
   };
 }
 
@@ -242,6 +252,8 @@ function createInitialState() {
       search: '',
     },
     confirmDeleteActivityId: null,
+    deletingActivityId: null,
+    removingActivityId: null,
 
     // Activity Modal
     satuanOptions: DEFAULT_SATUAN_OPTIONS,
@@ -280,6 +292,14 @@ function createInitialState() {
       tanggalTandaTangan: today,
       photoLayout: (typeof localStorage !== 'undefined' && localStorage.getItem('EKH_PHOTO_LAYOUT')) || 'auto',
     },
+    ttdLayout: createDefaultTtdLayout(),
+    ttdNaturalDims: {
+      atasan: { w: 139, h: 66 },
+      stempel: { w: 124, h: 124 },
+      pegawai: { w: 139, h: 66 },
+    },
+    selectedTtd: null,
+    draggingTtd: null,
     isExportingPdf: false,
     lastExportResult: null,
     exportError: '',
@@ -425,11 +445,13 @@ const coreMethods = {
   async loadWorkspaceWithCache() {
     if (!this.session || !this.workspaceOwner || !this.workspaceOwner.id) return;
     const uid = this.workspaceOwner.id;
+    this.loadTtdLayout(uid);
 
     const cached = await getCachedWorkspaceLocal(uid);
     if (cached.hasCache) {
       this.profile = Object.assign(createDefaultProfile(), cached.profile);
       this.profileForm = Object.assign(createDefaultProfile(), cached.profile);
+      this.syncTtdLayoutFromProfile(this.profile);
       this.activities = cached.activities;
       // Silent background refresh so UI opens instantaneously
       void this.refreshWorkspace(true);
@@ -449,6 +471,7 @@ const coreMethods = {
       const data = await fetchUserWorkspaceApi(this.session, uid);
       this.profile = Object.assign(createDefaultProfile(), data.profile || {});
       this.profileForm = Object.assign(createDefaultProfile(), data.profile || {});
+      this.syncTtdLayoutFromProfile(this.profile);
       this.activities = data.activities || [];
     } catch (err) {
       const msg = err && err.message ? err.message : 'Gagal memuat ruang dokumen.';
@@ -917,8 +940,8 @@ async function compressPhotoFile(file) {
   }
   const raw = await readFileAsDataUrl(file);
   const img = await loadHtmlImage(raw);
-  let maxDim = 1200;
-  let quality = 0.76;
+  let maxDim = 1600;
+  let quality = 0.78;
   let rendered = renderCanvasDataUrl(img, maxDim, 'image/jpeg', quality);
   let attempts = 0;
   while (rendered.dataUrl.length > MAX_PHOTO_DATAURL_CHARS && attempts < 5) {
@@ -969,6 +992,17 @@ async function shrinkDataUrlToBudget(dataUrl, maxChars) {
   } catch (e) {
     return s;
   }
+}
+
+async function readOriginalAsset(file) {
+  if (!file || !file.type || !file.type.startsWith('image/')) {
+    throw new Error('Pilih file gambar (PNG, JPG, atau WEBP).');
+  }
+  const MAX_RAW_BYTES = 2 * 1024 * 1024; // 2 MB batas aman pengiriman
+  if (file.size > MAX_RAW_BYTES) {
+    throw new Error('Ukuran gambar maksimal 2 MB agar pengiriman ke Google Sheets tetap lancar.');
+  }
+  return readFileAsDataUrl(file);
 }
 
 async function compressBrandAsset(file, maxChars) {
@@ -1106,6 +1140,50 @@ function fitPdfRect(srcW, srcH, maxW, maxH) {
   if (!srcW || !srcH) return { w: maxW, h: maxH };
   const ratio = Math.min(maxW / srcW, maxH / srcH);
   return { w: srcW * ratio, h: srcH * ratio };
+}
+
+function renderRotatedImageForPdf(dataUrl, rotateDeg, targetWMm, targetHMm) {
+  return new Promise(function (resolve) {
+    const deg = Number(rotateDeg) || 0;
+    const img = new Image();
+    img.onload = function () {
+      const natW = img.naturalWidth || 100;
+      const natH = img.naturalHeight || 100;
+      if (deg === 0) {
+        resolve({ dataUrl: dataUrl, width: natW, height: natH });
+        return;
+      }
+      const wRef = Number(targetWMm) > 0 ? Number(targetWMm) : natW;
+      const hRef = Number(targetHMm) > 0 ? Number(targetHMm) : natH;
+      const maxDim = Math.max(wRef, hRef, 1);
+      const pxScale = Math.min(1800 / maxDim, 24);
+      const w = Math.max(4, Math.round(wRef * pxScale));
+      const h = Math.max(4, Math.round(hRef * pxScale));
+
+      const rad = (deg * Math.PI) / 180;
+      const absCos = Math.abs(Math.cos(rad));
+      const absSin = Math.abs(Math.sin(rad));
+      const newW = Math.ceil(w * absCos + h * absSin);
+      const newH = Math.ceil(w * absSin + h * absCos);
+      const canvas = document.createElement('canvas');
+      canvas.width = newW;
+      canvas.height = newH;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, newW, newH);
+      ctx.translate(newW / 2, newH / 2);
+      ctx.rotate(rad);
+      ctx.drawImage(img, -w / 2, -h / 2, w, h);
+      resolve({
+        dataUrl: canvas.toDataURL('image/png'),
+        width: newW,
+        height: newH,
+      });
+    };
+    img.onerror = function () {
+      resolve({ dataUrl: dataUrl, width: 100, height: 100 });
+    };
+    img.src = dataUrl;
+  });
 }
 
 async function generateOfficialPdf(profile, allActivities, selection) {
@@ -1411,28 +1489,78 @@ async function generateOfficialPdf(profile, allActivities, selection) {
     const ttdStartY = cursorY + linesCount * 4.5 + 1;
     const ttdH = 20;
 
+    const ttdCfg = (selection && selection.ttdLayout) || (profile && profile.ttdLayout) || {};
+    const atasanCfg = ttdCfg.atasan || { scale: 1, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, rotate: 0 };
+    const stempelCfg = ttdCfg.stempel || { scale: 1, scaleX: 1, scaleY: 1, offsetX: -12, offsetY: 0, rotate: 0 };
+    const pegawaiCfg = ttdCfg.pegawai || { scale: 1, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, rotate: 0 };
+
     if (profile.ttdAtasanDataUrl) {
-      const d1 = await getPdfImageDims(profile.ttdAtasanDataUrl);
-      const f1 = fitPdfRect(d1.width, d1.height, 36, 17);
+      const sx1 = Math.max(0.25, Math.min(4.0, Number(atasanCfg.scaleX || atasanCfg.scale) || 1));
+      const sy1 = Math.max(0.25, Math.min(4.0, Number(atasanCfg.scaleY || atasanCfg.scale) || 1));
+      const rot1 = Number(atasanCfg.rotate) || 0;
+      const baseDims1 = await getPdfImageDims(profile.ttdAtasanDataUrl);
+      const baseFit1 = fitPdfRect(baseDims1.width, baseDims1.height, 36, 17);
+      const wMm1 = baseFit1.w * sx1;
+      const hMm1 = baseFit1.h * sy1;
+      const rad1 = (rot1 * Math.PI) / 180;
+      const drawnW1 = Math.abs(wMm1 * Math.cos(rad1)) + Math.abs(hMm1 * Math.sin(rad1));
+      const drawnH1 = Math.abs(wMm1 * Math.sin(rad1)) + Math.abs(hMm1 * Math.cos(rad1));
+      const rotImg1 = await renderRotatedImageForPdf(profile.ttdAtasanDataUrl, rot1, wMm1, hMm1);
+      const ox1 = Number(atasanCfg.offsetX) || 0;
+      const oy1 = Number(atasanCfg.offsetY) || 0;
       doc.addImage(
-        profile.ttdAtasanDataUrl,
-        detectPdfImgFmt(profile.ttdAtasanDataUrl),
-        leftCenter - f1.w / 2,
-        ttdStartY + (ttdH - f1.h) / 2,
-        f1.w,
-        f1.h
+        rotImg1.dataUrl,
+        detectPdfImgFmt(rotImg1.dataUrl),
+        leftCenter - drawnW1 / 2 + ox1,
+        ttdStartY + (ttdH - drawnH1) / 2 + oy1,
+        drawnW1,
+        drawnH1
+      );
+    }
+    if (profile.stempelDataUrl) {
+      const sxS = Math.max(0.25, Math.min(4.0, Number(stempelCfg.scaleX || stempelCfg.scale) || 1));
+      const syS = Math.max(0.25, Math.min(4.0, Number(stempelCfg.scaleY || stempelCfg.scale) || 1));
+      const rotS = Number(stempelCfg.rotate) || 0;
+      const baseDimsS = await getPdfImageDims(profile.stempelDataUrl);
+      const baseFitS = fitPdfRect(baseDimsS.width, baseDimsS.height, 32, 32);
+      const wMmS = baseFitS.w * sxS;
+      const hMmS = baseFitS.h * syS;
+      const radS = (rotS * Math.PI) / 180;
+      const drawnWS = Math.abs(wMmS * Math.cos(radS)) + Math.abs(hMmS * Math.sin(radS));
+      const drawnHS = Math.abs(wMmS * Math.sin(radS)) + Math.abs(hMmS * Math.cos(radS));
+      const rotImgS = await renderRotatedImageForPdf(profile.stempelDataUrl, rotS, wMmS, hMmS);
+      const oxS = stempelCfg.offsetX !== undefined && stempelCfg.offsetX !== null ? Number(stempelCfg.offsetX) || 0 : -12;
+      const oyS = Number(stempelCfg.offsetY) || 0;
+      doc.addImage(
+        rotImgS.dataUrl,
+        detectPdfImgFmt(rotImgS.dataUrl),
+        leftCenter - drawnWS / 2 + oxS,
+        ttdStartY + (ttdH - drawnHS) / 2 + oyS,
+        drawnWS,
+        drawnHS
       );
     }
     if (profile.ttdPegawaiDataUrl) {
-      const d2 = await getPdfImageDims(profile.ttdPegawaiDataUrl);
-      const f2 = fitPdfRect(d2.width, d2.height, 36, 17);
+      const sx2 = Math.max(0.25, Math.min(4.0, Number(pegawaiCfg.scaleX || pegawaiCfg.scale) || 1));
+      const sy2 = Math.max(0.25, Math.min(4.0, Number(pegawaiCfg.scaleY || pegawaiCfg.scale) || 1));
+      const rot2 = Number(pegawaiCfg.rotate) || 0;
+      const baseDims2 = await getPdfImageDims(profile.ttdPegawaiDataUrl);
+      const baseFit2 = fitPdfRect(baseDims2.width, baseDims2.height, 36, 17);
+      const wMm2 = baseFit2.w * sx2;
+      const hMm2 = baseFit2.h * sy2;
+      const rad2 = (rot2 * Math.PI) / 180;
+      const drawnW2 = Math.abs(wMm2 * Math.cos(rad2)) + Math.abs(hMm2 * Math.sin(rad2));
+      const drawnH2 = Math.abs(wMm2 * Math.sin(rad2)) + Math.abs(hMm2 * Math.cos(rad2));
+      const rotImg2 = await renderRotatedImageForPdf(profile.ttdPegawaiDataUrl, rot2, wMm2, hMm2);
+      const ox2 = Number(pegawaiCfg.offsetX) || 0;
+      const oy2 = Number(pegawaiCfg.offsetY) || 0;
       doc.addImage(
-        profile.ttdPegawaiDataUrl,
-        detectPdfImgFmt(profile.ttdPegawaiDataUrl),
-        rightCenter - f2.w / 2,
-        ttdStartY + (ttdH - f2.h) / 2,
-        f2.w,
-        f2.h
+        rotImg2.dataUrl,
+        detectPdfImgFmt(rotImg2.dataUrl),
+        rightCenter - drawnW2 / 2 + ox2,
+        ttdStartY + (ttdH - drawnH2) / 2 + oy2,
+        drawnW2,
+        drawnH2
       );
     }
 
@@ -1512,51 +1640,66 @@ async function generateOfficialPdf(profile, allActivities, selection) {
     const cols = effectiveLayout === 'full' ? 1 : 2;
     const colGap = cols === 1 ? 0 : 6;
     const cardW = cols === 1 ? contentWidth : (contentWidth - colGap) / 2;
-    const imgBoxH = effectiveLayout === 'full' ? 112 : effectiveLayout === 'compact' ? 44 : 62;
-    const cardPad = effectiveLayout === 'full' ? 4 : 3;
-    const captionBlockH = effectiveLayout === 'full' ? 20 : 22;
-    const cardTotalH = imgBoxH + captionBlockH;
+    const cardPad = effectiveLayout === 'full' ? 3.5 : 2.8;
+    const captionBlockH = effectiveLayout === 'full' ? 18 : 20;
+    const innerW = cardW - cardPad * 2;
+    // Maximum height available on a fresh page (header ~17mm + bottom margin + footer)
+    const maxPageImgH = pageHeight - marginTop - marginBottom - 26 - captionBlockH - cardPad * 2;
+    const maxSlotH =
+      effectiveLayout === 'full'
+        ? maxPageImgH
+        : effectiveLayout === 'compact'
+          ? Math.min(maxPageImgH, 85)
+          : Math.min(maxPageImgH, 145);
 
     for (let i = 0; i < allPhotos.length; i += cols) {
+      const rowItems = allPhotos.slice(i, i + cols);
+      const rowPrepared = [];
+      let rowImgH = 0;
+      for (let rIdx = 0; rIdx < rowItems.length; rIdx++) {
+        const it = rowItems[rIdx];
+        const dims =
+          it.photo.width && it.photo.height
+            ? { width: it.photo.width, height: it.photo.height }
+            : await getPdfImageDims(it.photo.dataUrl);
+        const fitted = fitPdfRect(dims.width, dims.height, innerW, maxSlotH);
+        rowPrepared.push({ item: it, fitted: fitted });
+        if (fitted.h > rowImgH) rowImgH = fitted.h;
+      }
+
+      const cardTotalH = rowImgH + cardPad * 2 + captionBlockH;
       if (photoY + cardTotalH > pageHeight - marginBottom - 6) {
         doc.addPage();
         photoY = marginTop;
         drawHeader(true);
       }
 
-      const rowItems = allPhotos.slice(i, i + cols);
-      for (let col = 0; col < rowItems.length; col++) {
-        const item = rowItems[col];
+      for (let col = 0; col < rowPrepared.length; col++) {
+        const prep = rowPrepared[col];
+        const item = prep.item;
+        const fitted = prep.fitted;
         const cardX = marginLeft + col * (cardW + colGap);
+        const itemCardH = cols === 1 ? fitted.h + cardPad * 2 + captionBlockH : cardTotalH;
 
-        doc.setDrawColor(185, 192, 189);
-        doc.setFillColor(250, 250, 248);
+        doc.setDrawColor(195, 202, 199);
+        doc.setFillColor(255, 255, 255);
         doc.setLineWidth(0.25);
-        doc.roundedRect(cardX, photoY, cardW, cardTotalH, 1.5, 1.5, 'FD');
+        doc.roundedRect(cardX, photoY, cardW, itemCardH, 1.5, 1.5, 'FD');
 
         const innerX = cardX + cardPad;
         const innerY = photoY + cardPad;
-        const innerW = cardW - cardPad * 2;
-        const innerH = imgBoxH - cardPad;
+        const imgBoxDrawH = cols === 1 ? fitted.h : rowImgH;
 
-        doc.setFillColor(240, 242, 240);
-        doc.rect(innerX, innerY, innerW, innerH, 'F');
-
-        const dims =
-          item.photo.width && item.photo.height
-            ? { width: item.photo.width, height: item.photo.height }
-            : await getPdfImageDims(item.photo.dataUrl);
-        const fitted = fitPdfRect(dims.width, dims.height, innerW, innerH);
         doc.addImage(
           item.photo.dataUrl,
           detectPdfImgFmt(item.photo.dataUrl),
           innerX + (innerW - fitted.w) / 2,
-          innerY + (innerH - fitted.h) / 2,
+          innerY + (imgBoxDrawH - fitted.h) / 2,
           fitted.w,
           fitted.h
         );
 
-        const capY = innerY + innerH + 4.8;
+        const capY = innerY + imgBoxDrawH + 4.8;
         doc.setFont(font, 'bold');
         doc.setFontSize(effectiveLayout === 'full' ? 9 : 8.2);
         doc.setTextColor(25, 82, 66);
@@ -1568,7 +1711,7 @@ async function generateOfficialPdf(profile, allActivities, selection) {
         const rawCap = (item.photo.caption || '').trim() || (item.activityUraian || '').trim() || 'Dokumentasi kegiatan';
         doc.text(doc.splitTextToSize(rawCap, innerW).slice(0, 3), innerX, capY + 4.4);
       }
-      photoY += cardTotalH + 6;
+      photoY += cardTotalH + 5;
     }
   }
 
@@ -1804,7 +1947,59 @@ async function getCachedWorkspaceLocal(userId) {
 }
 
 const RHK_STORAGE_PREFIX = '__RHK_JSON__:';
+const META_STORAGE_PREFIX = '__META_JSON__:';
 const LOGO_KANAN_SEP = '__LOGO_KANAN__';
+const STEMPEL_SEP = '__STEMPEL__';
+
+function normalizeTtdLayout(raw) {
+  const clamp = function (v, min, max, def) {
+    const n = Number(v);
+    return isNaN(n) ? def : Math.min(max, Math.max(min, n));
+  };
+  const normOne = function (src, defOffX, minX, maxX) {
+    const o = src || {};
+    const baseScale = clamp(o.scale, 0.25, 4.0, 1);
+    const sx = o.scaleX !== undefined && o.scaleX !== null ? clamp(o.scaleX, 0.25, 4.0, baseScale) : baseScale;
+    const sy = o.scaleY !== undefined && o.scaleY !== null ? clamp(o.scaleY, 0.25, 4.0, baseScale) : baseScale;
+    return {
+      scale: Math.round(((sx + sy) / 2) * 100) / 100,
+      scaleX: Math.round(sx * 100) / 100,
+      scaleY: Math.round(sy * 100) / 100,
+      offsetX: Math.round(clamp(o.offsetX, minX, maxX, defOffX) * 2) / 2,
+      offsetY: Math.round(clamp(o.offsetY, -40, 40, 0) * 2) / 2,
+      rotate: Math.round(clamp(o.rotate, -180, 180, 0)),
+    };
+  };
+  return {
+    atasan: normOne(raw && raw.atasan, 0, -60, 60),
+    stempel: normOne(raw && raw.stempel, -12, -70, 120),
+    pegawai: normOne(raw && raw.pegawai, 0, -60, 60),
+  };
+}
+
+function isTtdLayoutCustom(layout) {
+  const l = normalizeTtdLayout(layout);
+  return (
+    l.atasan.scale !== 1 ||
+    l.atasan.scaleX !== 1 ||
+    l.atasan.scaleY !== 1 ||
+    l.atasan.offsetX !== 0 ||
+    l.atasan.offsetY !== 0 ||
+    l.atasan.rotate !== 0 ||
+    l.stempel.scale !== 1 ||
+    l.stempel.scaleX !== 1 ||
+    l.stempel.scaleY !== 1 ||
+    l.stempel.offsetX !== -12 ||
+    l.stempel.offsetY !== 0 ||
+    l.stempel.rotate !== 0 ||
+    l.pegawai.scale !== 1 ||
+    l.pegawai.scaleX !== 1 ||
+    l.pegawai.scaleY !== 1 ||
+    l.pegawai.offsetX !== 0 ||
+    l.pegawai.offsetY !== 0 ||
+    l.pegawai.rotate !== 0
+  );
+}
 
 function normalizeRhkList(list) {
   if (!Array.isArray(list)) return [];
@@ -1826,17 +2021,25 @@ function packProfileForSheets(profile) {
   const b2 = String(profile.kopBaris2 || '').split('\n')[0].trim();
   const b3 = String(profile.kopBaris3 || '').trim();
   const rhkList = normalizeRhkList(profile.rhkList);
-  const packedRhk = rhkList.length > 0 ? RHK_STORAGE_PREFIX + JSON.stringify(rhkList) : '';
+  const ttdLayout = normalizeTtdLayout(profile.ttdLayout);
+  const hasMeta = rhkList.length > 0 || isTtdLayoutCustom(ttdLayout);
+  const packedMeta = hasMeta
+    ? META_STORAGE_PREFIX + JSON.stringify({ rhk: rhkList, ttd: ttdLayout })
+    : '';
   const logoLeft = String(profile.logoDataUrl || '').split(LOGO_KANAN_SEP)[0].trim();
   const logoRight = String(profile.logoKananDataUrl || '').trim();
-  const packedLogo = logoRight ? logoLeft + LOGO_KANAN_SEP + logoRight : logoLeft;
+  const ttdAtasan = String(profile.ttdAtasanDataUrl || '').split(STEMPEL_SEP)[0].trim();
+  const stempel = String(profile.stempelDataUrl || '').trim();
   return Object.assign({}, profile, {
     kopBaris2: b3 ? b2 + '\n' + b3 : b2,
     kopBaris3: b3,
-    logoDataUrl: packedLogo,
+    logoDataUrl: logoLeft,
     logoKananDataUrl: logoRight,
-    pangkatAtasan: packedRhk,
+    ttdAtasanDataUrl: ttdAtasan,
+    stempelDataUrl: stempel,
+    pangkatAtasan: packedMeta,
     rhkList: rhkList,
+    ttdLayout: ttdLayout,
   });
 }
 
@@ -1862,9 +2065,33 @@ function unpackProfileFromSheets(raw) {
     p.logoKananDataUrl = rawLogoRight;
   }
 
+  const rawTtdAtasan = String(p.ttdAtasanDataUrl || '');
+  const rawStempel = String(p.stempelDataUrl || '').trim();
+  if (rawTtdAtasan.indexOf(STEMPEL_SEP) !== -1) {
+    const ttdParts = rawTtdAtasan.split(STEMPEL_SEP);
+    p.ttdAtasanDataUrl = String(ttdParts[0] || '').trim();
+    p.stempelDataUrl = rawStempel || String(ttdParts[1] || '').trim();
+  } else {
+    p.stempelDataUrl = rawStempel;
+  }
+
   let list = normalizeRhkList(p.rhkList);
+  let ttdLayout = normalizeTtdLayout(p.ttdLayout);
   const rawPangkatAtasan = String(p.pangkatAtasan || '');
-  if (rawPangkatAtasan.indexOf(RHK_STORAGE_PREFIX) === 0) {
+  if (rawPangkatAtasan.indexOf(META_STORAGE_PREFIX) === 0) {
+    try {
+      const parsedMeta = JSON.parse(rawPangkatAtasan.slice(META_STORAGE_PREFIX.length));
+      if (parsedMeta && Array.isArray(parsedMeta.rhk) && list.length === 0) {
+        list = normalizeRhkList(parsedMeta.rhk);
+      }
+      if (parsedMeta && parsedMeta.ttd) {
+        ttdLayout = normalizeTtdLayout(parsedMeta.ttd);
+      }
+    } catch (e) {
+      // ignore malformed json
+    }
+    p.pangkatAtasan = '';
+  } else if (rawPangkatAtasan.indexOf(RHK_STORAGE_PREFIX) === 0) {
     try {
       const parsed = JSON.parse(rawPangkatAtasan.slice(RHK_STORAGE_PREFIX.length));
       if (list.length === 0) {
@@ -1876,6 +2103,7 @@ function unpackProfileFromSheets(raw) {
     p.pangkatAtasan = '';
   }
   p.rhkList = list;
+  p.ttdLayout = ttdLayout;
   return p;
 }
 
@@ -2588,6 +2816,101 @@ const activityActions = {
     }
   },
 
+  _buildClipboardImageFile(blob) {
+    const now = new Date();
+    const stamp =
+      pad2(now.getDate()) +
+      '-' +
+      pad2(now.getMonth() + 1) +
+      '-' +
+      now.getFullYear() +
+      '_' +
+      pad2(now.getHours()) +
+      '-' +
+      pad2(now.getMinutes());
+    const mime = blob && blob.type && blob.type.indexOf('image/') === 0 ? blob.type : 'image/png';
+    const ext = mime.split('/')[1] ? mime.split('/')[1].replace('jpeg', 'jpg') : 'png';
+    const name = 'Dokumentasi_' + stamp + '.' + ext;
+    try {
+      return new File([blob], name, { type: mime });
+    } catch (e) {
+      blob.name = name;
+      return blob;
+    }
+  },
+
+  async handleActivityModalPaste(event) {
+    if (!this.activityModal.open) return;
+    const cd = event && event.clipboardData;
+    if (!cd) return;
+
+    const imageFiles = [];
+    if (cd.items && cd.items.length > 0) {
+      for (let i = 0; i < cd.items.length; i++) {
+        const item = cd.items[i];
+        if (item && item.kind === 'file' && item.type && item.type.indexOf('image/') === 0) {
+          const blob = item.getAsFile();
+          if (blob) imageFiles.push(this._buildClipboardImageFile(blob));
+        }
+      }
+    }
+    if (imageFiles.length === 0 && cd.files && cd.files.length > 0) {
+      for (let j = 0; j < cd.files.length; j++) {
+        const f = cd.files[j];
+        if (f && f.type && f.type.indexOf('image/') === 0) {
+          imageFiles.push(this._buildClipboardImageFile(f));
+        }
+      }
+    }
+
+    // Do nothing if clipboard only has text so normal typing/pasting works cleanly
+    if (imageFiles.length === 0) return;
+
+    event.preventDefault();
+    await this.handleActivityPhotoFiles(imageFiles);
+    this.showToast(
+      imageFiles.length > 1
+        ? imageFiles.length + ' foto dari clipboard berhasil ditempel.'
+        : 'Foto dari clipboard berhasil ditempel.'
+    );
+  },
+
+  async pastePhotoFromClipboardButton() {
+    if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
+      this.showToast('Tekan Ctrl+V langsung di keyboard untuk menempel foto dari clipboard.', 'error');
+      return;
+    }
+
+    try {
+      const clipboardItems = await navigator.clipboard.read();
+      const imageFiles = [];
+      for (let i = 0; i < clipboardItems.length; i++) {
+        const item = clipboardItems[i];
+        const imgType = (item.types || []).find(function (t) {
+          return t.indexOf('image/') === 0;
+        });
+        if (imgType) {
+          const blob = await item.getType(imgType);
+          if (blob) imageFiles.push(this._buildClipboardImageFile(blob));
+        }
+      }
+
+      if (imageFiles.length === 0) {
+        this.showToast('Tidak ada gambar di clipboard. Salin gambar / screenshot dulu lalu coba lagi.', 'error');
+        return;
+      }
+
+      await this.handleActivityPhotoFiles(imageFiles);
+      this.showToast(
+        imageFiles.length > 1
+          ? imageFiles.length + ' foto dari clipboard berhasil ditempel.'
+          : 'Foto dari clipboard berhasil ditempel.'
+      );
+    } catch (err) {
+      this.showToast('Izinkan akses clipboard atau cukup tekan Ctrl+V langsung di keyboard.', 'error');
+    }
+  },
+
   removeActivityPhoto(photoId) {
     this.activityModal.form.photos = this.activityModal.form.photos.filter(function (p) {
       return p.id !== photoId;
@@ -2651,15 +2974,25 @@ const activityActions = {
   },
 
   async deleteActivityById(activityId) {
+    if (!activityId || this.deletingActivityId) return;
+    this.deletingActivityId = activityId;
     try {
       const uid = this.workspaceOwner.id;
       await deleteActivityApi(this.session, uid, activityId);
+      this.deletingActivityId = null;
+      this.confirmDeleteActivityId = null;
+      this.removingActivityId = activityId;
+      await new Promise(function (resolve) {
+        setTimeout(resolve, 280);
+      });
       this.activities = this.activities.filter(function (a) {
         return a.id !== activityId;
       });
-      this.confirmDeleteActivityId = null;
+      this.removingActivityId = null;
       this.showToast('Kegiatan berhasil dihapus.');
     } catch (err) {
+      this.deletingActivityId = null;
+      this.removingActivityId = null;
       this.showToast(err && err.message ? err.message : 'Gagal menghapus kegiatan.', 'error');
     }
   },
@@ -2829,10 +3162,9 @@ const profilePdfActions = {
     const file = event && event.target && event.target.files ? event.target.files[0] : null;
     if (!file) return;
     try {
-      const isLogo = fieldName === 'logoDataUrl' || fieldName === 'logoKananDataUrl';
-      const dataUrl = await compressBrandAsset(file, isLogo ? 21500 : 44000);
+      const dataUrl = await readOriginalAsset(file);
       this.profileForm[fieldName] = dataUrl;
-      this.showToast('Gambar berhasil diunggah. Klik "Simpan Profil" untuk menyimpan.');
+      this.showToast('Gambar berhasil diunggah tanpa kompresi. Klik "Simpan Profil" untuk menyimpan.');
     } catch (err) {
       this.showToast(err && err.message ? err.message : 'Gagal memproses gambar.', 'error');
     } finally {
@@ -2916,7 +3248,8 @@ const profilePdfActions = {
         adminData.namaAtasan ||
           adminData.nipAtasan ||
           adminData.jabatanAtasan ||
-          adminData.ttdAtasanDataUrl
+          adminData.ttdAtasanDataUrl ||
+          adminData.stempelDataUrl
       );
       if (!hasAtasan) {
         this.showToast('Super Admin belum mengisi data Atasan Langsung di profilnya.', 'error');
@@ -2927,6 +3260,7 @@ const profilePdfActions = {
       this.profileForm.nipAtasan = adminData.nipAtasan || '';
       this.profileForm.jabatanAtasan = adminData.jabatanAtasan || '';
       this.profileForm.ttdAtasanDataUrl = adminData.ttdAtasanDataUrl || '';
+      this.profileForm.stempelDataUrl = adminData.stempelDataUrl || '';
 
       const next = Object.assign(createDefaultProfile(), this.profileForm, {
         rhkList: this.rhkList,
@@ -2934,7 +3268,7 @@ const profilePdfActions = {
       await saveProfileApi(this.session, this.workspaceOwner.id, next);
       this.profile = Object.assign(createDefaultProfile(), next);
       this.profileForm = Object.assign(createDefaultProfile(), next);
-      this.showToast('Data Atasan Langsung berhasil disinkronkan dari Admin!');
+      this.showToast('Data Atasan Langsung & Stempel berhasil disinkronkan dari Admin!');
     } catch (err) {
       const rawMsg = err && err.message ? err.message : 'Gagal sinkron data Atasan dari Admin.';
       if (rawMsg.indexOf('tidak diizinkan') !== -1 || rawMsg.indexOf('getAdminKopTemplate') !== -1) {
@@ -2952,15 +3286,13 @@ const profilePdfActions = {
     try {
       const next = Object.assign(createDefaultProfile(), this.profileForm, {
         rhkList: this.rhkList,
+        ttdLayout: normalizeTtdLayout(this.ttdLayout),
       });
-      if (next.logoDataUrl && next.logoKananDataUrl && next.logoDataUrl.length + next.logoKananDataUrl.length > 43000) {
-        next.logoDataUrl = await shrinkDataUrlToBudget(next.logoDataUrl, 21500);
-        next.logoKananDataUrl = await shrinkDataUrlToBudget(next.logoKananDataUrl, 21500);
-      }
       await saveProfileApi(this.session, this.workspaceOwner.id, next);
       this.profile = Object.assign(createDefaultProfile(), next);
       this.profileForm = Object.assign(createDefaultProfile(), next);
-      this.showToast('Profil pegawai & pengaturan PDF tersimpan.');
+      this.saveTtdLayout();
+      this.showToast('Profil pegawai, Kop Surat & posisi TTD tersimpan.');
     } catch (err) {
       this.showToast(err && err.message ? err.message : 'Gagal menyimpan profil.', 'error');
     } finally {
@@ -3076,12 +3408,289 @@ const profilePdfActions = {
     }
   },
 
+  // --- Interactive TTD & Stempel Direct Drag, Resize & Rotate (configured in Profil, rendered in PDF) ---
+  _isValidTtdKey(who) {
+    return who === 'atasan' || who === 'stempel' || who === 'pegawai';
+  },
+
+  _ttdLayoutStorageKey(uid) {
+    return CACHE_PREFIX + 'TTD_LAYOUT_' + (uid || (this.workspaceOwner && this.workspaceOwner.id) || 'default');
+  },
+
+  loadTtdLayout(uid) {
+    try {
+      const raw = localStorage.getItem(this._ttdLayoutStorageKey(uid));
+      if (!raw) {
+        this.ttdLayout = createDefaultTtdLayout();
+        return;
+      }
+      this.ttdLayout = normalizeTtdLayout(JSON.parse(raw));
+    } catch (e) {
+      this.ttdLayout = createDefaultTtdLayout();
+    }
+  },
+
+  syncTtdLayoutFromProfile(prof) {
+    if (prof && prof.ttdLayout && isTtdLayoutCustom(prof.ttdLayout)) {
+      this.ttdLayout = normalizeTtdLayout(prof.ttdLayout);
+      this.saveTtdLayout();
+    }
+  },
+
+  saveTtdLayout() {
+    this.ttdLayout = normalizeTtdLayout(this.ttdLayout);
+    if (this.profile) this.profile.ttdLayout = normalizeTtdLayout(this.ttdLayout);
+    if (this.profileForm) this.profileForm.ttdLayout = normalizeTtdLayout(this.ttdLayout);
+    try {
+      localStorage.setItem(this._ttdLayoutStorageKey(), JSON.stringify(this.ttdLayout));
+    } catch (e) {
+      // ignore
+    }
+  },
+
+  onTtdImageLoad(who, event) {
+    if (!this._isValidTtdKey(who)) return;
+    const img = event && event.target;
+    if (!img || !img.naturalWidth || !img.naturalHeight) return;
+    const maxW = who === 'stempel' ? 32 : 36;
+    const maxH = who === 'stempel' ? 32 : 17;
+    const fit = fitPdfRect(img.naturalWidth, img.naturalHeight, maxW, maxH);
+    const pxPerMm = 3.86;
+    this.ttdNaturalDims[who] = {
+      w: Math.max(16, Math.round(fit.w * pxPerMm * 10) / 10),
+      h: Math.max(12, Math.round(fit.h * pxPerMm * 10) / 10),
+    };
+  },
+
+  resetTtdLayout(who) {
+    if (!this._isValidTtdKey(who)) return;
+    const defs = createDefaultTtdLayout();
+    this.ttdLayout[who] = Object.assign({}, defs[who]);
+    this.saveTtdLayout();
+  },
+
+  getTtdBoxStyle(who) {
+    const defs = createDefaultTtdLayout();
+    const cfg = (this.ttdLayout && this.ttdLayout[who]) || defs[who] || defs.atasan;
+    const fallbackDims = who === 'stempel' ? { w: 124, h: 124 } : { w: 139, h: 66 };
+    const base = (this.ttdNaturalDims && this.ttdNaturalDims[who]) || fallbackDims;
+    const pxPerMm = 3.86;
+    const tx = Math.round((Number(cfg.offsetX) || 0) * pxPerMm * 10) / 10;
+    const ty = Math.round((Number(cfg.offsetY) || 0) * pxPerMm * 10) / 10;
+    const sx = Number(cfg.scaleX || cfg.scale) || 1;
+    const sy = Number(cfg.scaleY || cfg.scale) || 1;
+    const rot = Number(cfg.rotate) || 0;
+    const boxW = Math.round(base.w * sx * 10) / 10;
+    const boxH = Math.round(base.h * sy * 10) / 10;
+    return (
+      'width: ' +
+      boxW +
+      'px; height: ' +
+      boxH +
+      'px; transform: translate(' +
+      tx +
+      'px, ' +
+      ty +
+      'px) rotate(' +
+      rot +
+      'deg); transform-origin: center center;'
+    );
+  },
+
+  getTtdPreviewStyle(who) {
+    const defs = createDefaultTtdLayout();
+    const cfg = (this.ttdLayout && this.ttdLayout[who]) || defs[who] || defs.atasan;
+    const pxPerMm = 3.86;
+    const tx = Math.round((Number(cfg.offsetX) || 0) * pxPerMm * 10) / 10;
+    const ty = Math.round((Number(cfg.offsetY) || 0) * pxPerMm * 10) / 10;
+    const sx = Number(cfg.scaleX || cfg.scale) || 1;
+    const sy = Number(cfg.scaleY || cfg.scale) || 1;
+    const rot = Number(cfg.rotate) || 0;
+    return (
+      'transform: translate(' +
+      tx +
+      'px, ' +
+      ty +
+      'px) rotate(' +
+      rot +
+      'deg) scale(' +
+      sx +
+      ', ' +
+      sy +
+      '); transform-origin: center center;'
+    );
+  },
+
+  startDragTtd(who, event) {
+    if (!this._isValidTtdKey(who)) return;
+    this.selectedTtd = who;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const startOffX = Number(this.ttdLayout[who].offsetX) || 0;
+    const startOffY = Number(this.ttdLayout[who].offsetY) || 0;
+    const minX = who === 'stempel' ? -70 : -60;
+    const maxX = who === 'stempel' ? 120 : 60;
+    const pxPerMm = 3.86;
+    const self = this;
+
+    this.draggingTtd = who;
+
+    const onMove = function (ev) {
+      const dxMm = (ev.clientX - startX) / pxPerMm;
+      const dyMm = (ev.clientY - startY) / pxPerMm;
+      const nextX = Math.max(minX, Math.min(maxX, Math.round((startOffX + dxMm) * 2) / 2));
+      const nextY = Math.max(-40, Math.min(40, Math.round((startOffY + dyMm) * 2) / 2));
+      self.ttdLayout[who].offsetX = nextX;
+      self.ttdLayout[who].offsetY = nextY;
+    };
+
+    const onUp = function () {
+      self.draggingTtd = null;
+      self.saveTtdLayout();
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  },
+
+  startResizeTtd(who, handle, event) {
+    if (!this._isValidTtdKey(who)) return;
+    this.selectedTtd = who;
+    this.draggingTtd = who + ':resize';
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const cfg = this.ttdLayout[who];
+    const fallbackDims = who === 'stempel' ? { w: 124, h: 124 } : { w: 139, h: 66 };
+    const base = (this.ttdNaturalDims && this.ttdNaturalDims[who]) || fallbackDims;
+    const startSx = Number(cfg.scaleX || cfg.scale) || 1;
+    const startSy = Number(cfg.scaleY || cfg.scale) || 1;
+    const startW = base.w * startSx;
+    const startH = base.h * startSy;
+    const startOffX = Number(cfg.offsetX) || 0;
+    const startOffY = Number(cfg.offsetY) || 0;
+    const minX = who === 'stempel' ? -70 : -60;
+    const maxX = who === 'stempel' ? 120 : 60;
+    const rad = ((Number(cfg.rotate) || 0) * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const pxPerMm = 3.86;
+
+    const signX = handle.indexOf('e') !== -1 ? 1 : handle.indexOf('w') !== -1 ? -1 : 0;
+    const signY = handle.indexOf('s') !== -1 ? 1 : handle.indexOf('n') !== -1 ? -1 : 0;
+    const isCorner = signX !== 0 && signY !== 0;
+    const self = this;
+
+    const onMove = function (ev) {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      // Project pointer delta onto box local rotated axes
+      const localDx = dx * cos + dy * sin;
+      const localDy = -dx * sin + dy * cos;
+
+      let nextSx = startSx;
+      let nextSy = startSy;
+
+      if (isCorner) {
+        // Corner handles scale proportionally cleanly
+        const factorX = (startW + localDx * signX) / Math.max(startW, 1);
+        const factorY = (startH + localDy * signY) / Math.max(startH, 1);
+        const factor = Math.abs(factorX - 1) >= Math.abs(factorY - 1) ? factorX : factorY;
+        const maxFactor = Math.min(4.0 / startSx, 4.0 / startSy);
+        const minFactor = Math.max(0.25 / startSx, 0.25 / startSy);
+        const clampedFactor = Math.max(minFactor, Math.min(maxFactor, factor));
+        nextSx = Math.round(startSx * clampedFactor * 100) / 100;
+        nextSy = Math.round(startSy * clampedFactor * 100) / 100;
+      } else {
+        // Side handles freely stretch width (e/w) or height (n/s)
+        if (signX !== 0) {
+          const wNew = startW + localDx * signX;
+          nextSx = Math.max(0.25, Math.min(4.0, Math.round((wNew / base.w) * 100) / 100));
+        }
+        if (signY !== 0) {
+          const hNew = startH + localDy * signY;
+          nextSy = Math.max(0.25, Math.min(4.0, Math.round((hNew / base.h) * 100) / 100));
+        }
+      }
+
+      const actualDW = base.w * nextSx - startW;
+      const actualDH = base.h * nextSy - startH;
+      const localShiftX = (actualDW / 2) * signX;
+      const localShiftY = (actualDH / 2) * signY;
+      const screenShiftX = localShiftX * cos - localShiftY * sin;
+      const screenShiftY = localShiftX * sin + localShiftY * cos;
+
+      self.ttdLayout[who].scaleX = nextSx;
+      self.ttdLayout[who].scaleY = nextSy;
+      self.ttdLayout[who].scale = Math.round(((nextSx + nextSy) / 2) * 100) / 100;
+      self.ttdLayout[who].offsetX = Math.max(minX, Math.min(maxX, Math.round((startOffX + screenShiftX / pxPerMm) * 2) / 2));
+      self.ttdLayout[who].offsetY = Math.max(-40, Math.min(40, Math.round((startOffY + screenShiftY / pxPerMm) * 2) / 2));
+    };
+
+    const onUp = function () {
+      self.draggingTtd = null;
+      self.saveTtdLayout();
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  },
+
+  startRotateTtd(who, event) {
+    if (!this._isValidTtdKey(who)) return;
+    this.selectedTtd = who;
+    this.draggingTtd = who + ':rotate';
+    const boxEl = event.currentTarget && event.currentTarget.closest('[data-ttd-box]');
+    if (!boxEl) return;
+    const rect = boxEl.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const self = this;
+
+    const onMove = function (ev) {
+      let deg = Math.round((Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180) / Math.PI + 90);
+      while (deg > 180) deg -= 360;
+      while (deg < -180) deg += 360;
+      // Gentle snap to 0°, ±90°, ±180° within 3°
+      const snaps = [-180, -90, 0, 90, 180];
+      for (let i = 0; i < snaps.length; i++) {
+        if (Math.abs(deg - snaps[i]) <= 3) {
+          deg = snaps[i];
+          break;
+        }
+      }
+      self.ttdLayout[who].rotate = deg;
+    };
+
+    const onUp = function () {
+      self.draggingTtd = null;
+      self.saveTtdLayout();
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  },
+
   async downloadPdfReport() {
     if (this.filteredReport.activities.length === 0) return;
     this.isExportingPdf = true;
     this.exportError = '';
     try {
-      const result = await generateOfficialPdf(this.profile, this.activities, this.exportSelection);
+      const selectionWithTtd = Object.assign({}, this.exportSelection, {
+        ttdLayout: this.ttdLayout,
+      });
+      const result = await generateOfficialPdf(this.profile, this.activities, selectionWithTtd);
       this.lastExportResult = result;
     } catch (err) {
       this.exportError = err && err.message ? err.message : 'Gagal membuat file PDF.';
