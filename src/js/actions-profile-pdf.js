@@ -71,7 +71,25 @@ const profilePdfActions = {
   async syncAtasanFromAdmin() {
     this.isSyncingAtasan = true;
     try {
-      const adminData = await fetchAdminKopTemplateApi(this.session);
+      let adminData = await fetchAdminKopTemplateApi(this.session);
+
+      // Fallback otomatis jika Super Admin membuka profil user lain & Code.gs belum diredeploy
+      if (!adminData._hasAtasanSchema && this.isSuperAdmin) {
+        const ownWs = await fetchUserWorkspaceApi(this.session, this.sessionUser.id);
+        if (ownWs && ownWs.profile) {
+          adminData = ownWs.profile;
+          adminData._hasAtasanSchema = true;
+        }
+      }
+
+      if (adminData._hasAtasanSchema === false) {
+        this.showToast(
+          'Apps Script perlu di-update ke Code.gs terbaru (Deploy -> Manage deployments -> Edit -> New version) agar Sinkron Atasan aktif untuk user.',
+          'error'
+        );
+        return;
+      }
+
       const hasAtasan = Boolean(
         adminData.namaAtasan ||
           adminData.nipAtasan ||
@@ -79,7 +97,7 @@ const profilePdfActions = {
           adminData.ttdAtasanDataUrl
       );
       if (!hasAtasan) {
-        this.showToast('Super Admin belum mengisi data Atasan Langsung.', 'error');
+        this.showToast('Super Admin belum mengisi data Atasan Langsung di profilnya.', 'error');
         return;
       }
 

@@ -1193,9 +1193,14 @@ async function generateOfficialPdf(profile, allActivities, selection) {
       doc.setFont(font, 'normal');
       doc.setFontSize(8.5);
       doc.setTextColor(65, 72, 69);
-      const la = doc.splitTextToSize(profile.kopAlamat.trim(), textMaxWidth);
-      doc.text(la, textCenterX, textY, { align: 'center' });
-      textY += la.length * 3.8;
+      const rawAlamatLines = profile.kopAlamat.trim().split(/\r?\n/);
+      rawAlamatLines.forEach(function (rawLine) {
+        const cleanLine = rawLine.trim();
+        if (!cleanLine) return;
+        const wrappedAlamat = doc.splitTextToSize(cleanLine, textMaxWidth);
+        doc.text(wrappedAlamat, textCenterX, textY, { align: 'center' });
+        textY += wrappedAlamat.length * 3.8;
+      });
     }
 
     const kopHeight = Math.max(textY - kopStartY, hasLeftLogo || hasRightLogo ? 23 : 0);
@@ -1962,12 +1967,20 @@ async function fetchAdminKopTemplateApi(session) {
   if (session.backendMode === 'sheets') {
     const res = await runApi('getAdminKopTemplate', [session.user.id, session.token]);
     if (!res || !res.success || !res.kop) {
-      throw new Error((res && res.message) || 'Gagal mengambil Kop Surat dari Admin.');
+      throw new Error((res && res.message) || 'Gagal mengambil data template dari Admin.');
     }
-    return unpackProfileFromSheets(res.kop);
+    const hasAtasanSchema =
+      Object.prototype.hasOwnProperty.call(res.kop, 'namaAtasan') ||
+      Object.prototype.hasOwnProperty.call(res.kop, 'nipAtasan') ||
+      Object.prototype.hasOwnProperty.call(res.kop, 'jabatanAtasan');
+    const unpacked = unpackProfileFromSheets(res.kop);
+    unpacked._hasAtasanSchema = hasAtasanSchema;
+    return unpacked;
   }
   const localAdmin = await getUserProfileLocal(DEFAULT_SUPERADMIN_ID);
-  return unpackProfileFromSheets(localAdmin);
+  const unpackedLocal = unpackProfileFromSheets(localAdmin);
+  unpackedLocal._hasAtasanSchema = true;
+  return unpackedLocal;
 }
 
 async function saveProfileApi(session, targetUserId, profile) {
@@ -2880,7 +2893,25 @@ const profilePdfActions = {
   async syncAtasanFromAdmin() {
     this.isSyncingAtasan = true;
     try {
-      const adminData = await fetchAdminKopTemplateApi(this.session);
+      let adminData = await fetchAdminKopTemplateApi(this.session);
+
+      // Fallback otomatis jika Super Admin membuka profil user lain & Code.gs belum diredeploy
+      if (!adminData._hasAtasanSchema && this.isSuperAdmin) {
+        const ownWs = await fetchUserWorkspaceApi(this.session, this.sessionUser.id);
+        if (ownWs && ownWs.profile) {
+          adminData = ownWs.profile;
+          adminData._hasAtasanSchema = true;
+        }
+      }
+
+      if (adminData._hasAtasanSchema === false) {
+        this.showToast(
+          'Apps Script perlu di-update ke Code.gs terbaru (Deploy -> Manage deployments -> Edit -> New version) agar Sinkron Atasan aktif untuk user.',
+          'error'
+        );
+        return;
+      }
+
       const hasAtasan = Boolean(
         adminData.namaAtasan ||
           adminData.nipAtasan ||
@@ -2888,7 +2919,7 @@ const profilePdfActions = {
           adminData.ttdAtasanDataUrl
       );
       if (!hasAtasan) {
-        this.showToast('Super Admin belum mengisi data Atasan Langsung.', 'error');
+        this.showToast('Super Admin belum mengisi data Atasan Langsung di profilnya.', 'error');
         return;
       }
 

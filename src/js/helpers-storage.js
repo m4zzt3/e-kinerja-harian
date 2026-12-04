@@ -372,12 +372,20 @@ async function fetchAdminKopTemplateApi(session) {
   if (session.backendMode === 'sheets') {
     const res = await runApi('getAdminKopTemplate', [session.user.id, session.token]);
     if (!res || !res.success || !res.kop) {
-      throw new Error((res && res.message) || 'Gagal mengambil Kop Surat dari Admin.');
+      throw new Error((res && res.message) || 'Gagal mengambil data template dari Admin.');
     }
-    return unpackProfileFromSheets(res.kop);
+    const hasAtasanSchema =
+      Object.prototype.hasOwnProperty.call(res.kop, 'namaAtasan') ||
+      Object.prototype.hasOwnProperty.call(res.kop, 'nipAtasan') ||
+      Object.prototype.hasOwnProperty.call(res.kop, 'jabatanAtasan');
+    const unpacked = unpackProfileFromSheets(res.kop);
+    unpacked._hasAtasanSchema = hasAtasanSchema;
+    return unpacked;
   }
   const localAdmin = await getUserProfileLocal(DEFAULT_SUPERADMIN_ID);
-  return unpackProfileFromSheets(localAdmin);
+  const unpackedLocal = unpackProfileFromSheets(localAdmin);
+  unpackedLocal._hasAtasanSchema = true;
+  return unpackedLocal;
 }
 
 async function saveProfileApi(session, targetUserId, profile) {

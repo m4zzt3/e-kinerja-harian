@@ -190,9 +190,14 @@ async function generateOfficialPdf(profile, allActivities, selection) {
       doc.setFont(font, 'normal');
       doc.setFontSize(8.5);
       doc.setTextColor(65, 72, 69);
-      const la = doc.splitTextToSize(profile.kopAlamat.trim(), textMaxWidth);
-      doc.text(la, textCenterX, textY, { align: 'center' });
-      textY += la.length * 3.8;
+      const rawAlamatLines = profile.kopAlamat.trim().split(/\r?\n/);
+      rawAlamatLines.forEach(function (rawLine) {
+        const cleanLine = rawLine.trim();
+        if (!cleanLine) return;
+        const wrappedAlamat = doc.splitTextToSize(cleanLine, textMaxWidth);
+        doc.text(wrappedAlamat, textCenterX, textY, { align: 'center' });
+        textY += wrappedAlamat.length * 3.8;
+      });
     }
 
     const kopHeight = Math.max(textY - kopStartY, hasLeftLogo || hasRightLogo ? 23 : 0);

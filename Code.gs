@@ -1015,10 +1015,10 @@ function saveUser(userObj, passwordHash, copyKopFromAdmin, requesterId, requeste
       String(u.unitKerja || '').trim(),
       adminKop ? String(adminKop.Instansi || '') : '',
       adminKop ? String(adminKop.Kota || '') : '',
+      adminKop ? String(adminKop.NamaAtasan || '') : '',
+      adminKop ? String(adminKop.NIPAtasan || '') : '',
       '',
-      '',
-      '',
-      '',
+      adminKop ? String(adminKop.JabatanAtasan || '') : '',
       adminKop ? String(adminKop.TampilkanKop || 'FALSE') : 'FALSE',
       adminKop ? String(adminKop.KopBaris1 || '') : '',
       adminKop ? String(adminKop.KopBaris2 || '') : '',
@@ -1032,7 +1032,7 @@ function saveUser(userObj, passwordHash, copyKopFromAdmin, requesterId, requeste
       'REKAPITULASI LAPORAN KINERJA HARIAN',
       adminKop ? String(adminKop.LogoDataUrl || '') : '',
       '',
-      '',
+      adminKop ? String(adminKop.TtdAtasanDataUrl || '') : '',
       now,
     ]);
 
