@@ -147,13 +147,13 @@
           <input type="text" x-model="profileForm.kopAlamat" placeholder="Contoh: Jl. Raya Sekar No. 12, Kec. Sekar, Kab. Bojonegoro • Email: puskesmas@..." class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
         </div>
         <div>
-          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Logo Instansi <span class="font-normal text-stone-400">(PNG/JPG)</span></label>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Logo Kiri — Pemda / Instansi <span class="font-normal text-stone-400">(PNG/JPG)</span></label>
           <div class="flex items-center gap-3">
             <input type="file" accept="image/*" x-ref="logoInput" @change="uploadProfileAsset($event, 'logoDataUrl')" class="hidden" />
             <template x-if="profileForm.logoDataUrl">
               <div class="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5">
-                <img :src="profileForm.logoDataUrl" alt="Logo Instansi" class="h-11 w-11 object-contain" />
-                <button type="button" @click="profileForm.logoDataUrl = ''" class="rounded-lg p-1.5 text-stone-500 hover:bg-red-50 hover:text-red-600" title="Hapus logo">
+                <img :src="profileForm.logoDataUrl" alt="Logo Kiri" class="h-11 w-11 object-contain" />
+                <button type="button" @click="profileForm.logoDataUrl = ''" class="rounded-lg p-1.5 text-stone-500 hover:bg-red-50 hover:text-red-600" title="Hapus logo kiri">
                   <i class="fa-regular fa-trash-can text-xs"></i>
                 </button>
               </div>
@@ -161,7 +161,28 @@
             <template x-if="!profileForm.logoDataUrl">
               <button type="button" @click="$refs.logoInput.click()" class="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2 text-xs font-medium text-stone-700 transition hover:bg-stone-100">
                 <i class="fa-regular fa-image text-brand-700"></i>
-                Unggah Logo Instansi
+                Unggah Logo Kiri
+              </button>
+            </template>
+          </div>
+        </div>
+
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Logo Kanan — Puskesmas / Unit Kerja <span class="font-normal text-stone-400">(opsional)</span></label>
+          <div class="flex items-center gap-3">
+            <input type="file" accept="image/*" x-ref="logoKananInput" @change="uploadProfileAsset($event, 'logoKananDataUrl')" class="hidden" />
+            <template x-if="profileForm.logoKananDataUrl">
+              <div class="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5">
+                <img :src="profileForm.logoKananDataUrl" alt="Logo Kanan" class="h-11 w-11 object-contain" />
+                <button type="button" @click="profileForm.logoKananDataUrl = ''" class="rounded-lg p-1.5 text-stone-500 hover:bg-red-50 hover:text-red-600" title="Hapus logo kanan">
+                  <i class="fa-regular fa-trash-can text-xs"></i>
+                </button>
+              </div>
+            </template>
+            <template x-if="!profileForm.logoKananDataUrl">
+              <button type="button" @click="$refs.logoKananInput.click()" class="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2 text-xs font-medium text-stone-700 transition hover:bg-stone-100">
+                <i class="fa-regular fa-image text-brand-700"></i>
+                Unggah Logo Kanan
               </button>
             </template>
           </div>

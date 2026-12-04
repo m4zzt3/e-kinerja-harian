@@ -344,22 +344,63 @@ async function compressPhotoFile(file) {
   };
 }
 
-async function compressBrandAsset(file) {
+async function shrinkDataUrlToBudget(dataUrl, maxChars) {
+  const s = String(dataUrl || '').trim();
+  if (!s || s.length <= maxChars) return s;
+  try {
+    const img = await loadHtmlImage(s);
+    let dim = 220;
+    let rendered = renderCanvasDataUrl(img, dim, 'image/png', 0.88);
+    let attempts = 0;
+    while (rendered.dataUrl.length > maxChars && attempts < 4) {
+      attempts++;
+      dim = Math.round(dim * 0.74);
+      rendered = renderCanvasDataUrl(img, dim, 'image/png', 0.85);
+    }
+    if (rendered.dataUrl.length > maxChars) {
+      let jDim = 220;
+      let jQual = 0.76;
+      rendered = renderCanvasDataUrl(img, jDim, 'image/jpeg', jQual);
+      let jAttempts = 0;
+      while (rendered.dataUrl.length > maxChars && jAttempts < 4) {
+        jAttempts++;
+        jDim = Math.round(jDim * 0.8);
+        jQual = Math.max(0.48, jQual - 0.08);
+        rendered = renderCanvasDataUrl(img, jDim, 'image/jpeg', jQual);
+      }
+    }
+    return rendered.dataUrl;
+  } catch (e) {
+    return s;
+  }
+}
+
+async function compressBrandAsset(file, maxChars) {
   if (!file || !file.type || !file.type.startsWith('image/')) {
     throw new Error('Pilih file gambar (PNG, JPG, atau WEBP).');
   }
+  const budget = maxChars || MAX_ASSET_DATAURL_CHARS;
   const raw = await readFileAsDataUrl(file);
   const img = await loadHtmlImage(raw);
-  let dim = 360;
+  let dim = budget <= 24000 ? 240 : 360;
   let rendered = renderCanvasDataUrl(img, dim, 'image/png', 0.9);
   let attempts = 0;
-  while (rendered.dataUrl.length > MAX_ASSET_DATAURL_CHARS && attempts < 4) {
+  while (rendered.dataUrl.length > budget && attempts < 4) {
     attempts++;
-    dim = Math.round(dim * 0.75);
+    dim = Math.round(dim * 0.74);
     rendered = renderCanvasDataUrl(img, dim, 'image/png', 0.85);
   }
-  if (rendered.dataUrl.length > MAX_ASSET_DATAURL_CHARS) {
-    rendered = renderCanvasDataUrl(img, 240, 'image/jpeg', 0.72);
+  if (rendered.dataUrl.length > budget) {
+    let jDim = 240;
+    let jQual = 0.78;
+    rendered = renderCanvasDataUrl(img, jDim, 'image/jpeg', jQual);
+    let jAttempts = 0;
+    while (rendered.dataUrl.length > budget && jAttempts < 4) {
+      jAttempts++;
+      jDim = Math.round(jDim * 0.8);
+      jQual = Math.max(0.5, jQual - 0.08);
+      rendered = renderCanvasDataUrl(img, jDim, 'image/jpeg', jQual);
+    }
   }
   return rendered.dataUrl;
 }

@@ -35,6 +35,7 @@ function createDefaultProfile() {
 
     tampilkanKop: false,
     logoDataUrl: '',
+    logoKananDataUrl: '',
     kopBaris1: '',
     kopBaris2: '',
     kopBaris3: '',

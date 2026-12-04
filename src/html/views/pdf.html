@@ -296,6 +296,11 @@
                   <p class="mt-0.5 text-[11px] text-stone-700" x-text="profile.kopAlamat"></p>
                 </template>
               </div>
+              <template x-if="profile.logoKananDataUrl">
+                <div class="flex h-20 w-20 shrink-0 items-center justify-center">
+                  <img :src="profile.logoKananDataUrl" alt="Logo Kanan" class="max-h-20 max-w-20 object-contain" />
+                </div>
+              </template>
             </div>
           </header>
         </template>

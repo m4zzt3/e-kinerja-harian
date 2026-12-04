@@ -209,6 +209,7 @@ async function getCachedWorkspaceLocal(userId) {
 }
 
 const RHK_STORAGE_PREFIX = '__RHK_JSON__:';
+const LOGO_KANAN_SEP = '__LOGO_KANAN__';
 
 function normalizeRhkList(list) {
   if (!Array.isArray(list)) return [];
@@ -231,9 +232,14 @@ function packProfileForSheets(profile) {
   const b3 = String(profile.kopBaris3 || '').trim();
   const rhkList = normalizeRhkList(profile.rhkList);
   const packedRhk = rhkList.length > 0 ? RHK_STORAGE_PREFIX + JSON.stringify(rhkList) : '';
+  const logoLeft = String(profile.logoDataUrl || '').split(LOGO_KANAN_SEP)[0].trim();
+  const logoRight = String(profile.logoKananDataUrl || '').trim();
+  const packedLogo = logoRight ? logoLeft + LOGO_KANAN_SEP + logoRight : logoLeft;
   return Object.assign({}, profile, {
     kopBaris2: b3 ? b2 + '\n' + b3 : b2,
     kopBaris3: b3,
+    logoDataUrl: packedLogo,
+    logoKananDataUrl: logoRight,
     pangkatAtasan: packedRhk,
     rhkList: rhkList,
   });
@@ -249,6 +255,16 @@ function unpackProfileFromSheets(raw) {
     p.kopBaris3 = rawB3 || parts.slice(1).join(' ').trim();
   } else {
     p.kopBaris3 = rawB3;
+  }
+
+  const rawLogo = String(p.logoDataUrl || '');
+  const rawLogoRight = String(p.logoKananDataUrl || '').trim();
+  if (rawLogo.indexOf(LOGO_KANAN_SEP) !== -1) {
+    const logoParts = rawLogo.split(LOGO_KANAN_SEP);
+    p.logoDataUrl = String(logoParts[0] || '').trim();
+    p.logoKananDataUrl = rawLogoRight || String(logoParts[1] || '').trim();
+  } else {
+    p.logoKananDataUrl = rawLogoRight;
   }
 
   let list = normalizeRhkList(p.rhkList);

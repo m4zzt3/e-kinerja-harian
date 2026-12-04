@@ -7,7 +7,8 @@ const profilePdfActions = {
     const file = event && event.target && event.target.files ? event.target.files[0] : null;
     if (!file) return;
     try {
-      const dataUrl = await compressBrandAsset(file);
+      const isLogo = fieldName === 'logoDataUrl' || fieldName === 'logoKananDataUrl';
+      const dataUrl = await compressBrandAsset(file, isLogo ? 21500 : 44000);
       this.profileForm[fieldName] = dataUrl;
       this.showToast('Gambar berhasil diunggah. Klik "Simpan Profil" untuk menyimpan.');
     } catch (err) {
@@ -23,6 +24,10 @@ const profilePdfActions = {
       const next = Object.assign(createDefaultProfile(), this.profileForm, {
         rhkList: this.rhkList,
       });
+      if (next.logoDataUrl && next.logoKananDataUrl && next.logoDataUrl.length + next.logoKananDataUrl.length > 43000) {
+        next.logoDataUrl = await shrinkDataUrlToBudget(next.logoDataUrl, 21500);
+        next.logoKananDataUrl = await shrinkDataUrlToBudget(next.logoKananDataUrl, 21500);
+      }
       await saveProfileApi(this.session, this.workspaceOwner.id, next);
       this.profile = Object.assign(createDefaultProfile(), next);
       this.profileForm = Object.assign(createDefaultProfile(), next);

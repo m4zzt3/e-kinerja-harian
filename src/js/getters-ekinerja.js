@@ -200,6 +200,7 @@ const ekinerjaGetters = {
       Boolean(p.tampilkanKop) &&
       Boolean(
         p.logoDataUrl ||
+          p.logoKananDataUrl ||
           (p.kopBaris1 && p.kopBaris1.trim()) ||
           (p.kopBaris2 && p.kopBaris2.trim()) ||
           (p.kopBaris3 && p.kopBaris3.trim()) ||

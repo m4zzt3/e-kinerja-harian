@@ -132,11 +132,14 @@ async function generateOfficialPdf(profile, allActivities, selection) {
 
   let cursorY = marginTop;
 
-  // 1. KOP SURAT (Pemerintah -> Dinas/OPD -> Unit Kerja/Puskesmas -> Alamat)
+  // 1. KOP SURAT (Logo Kiri + Pemerintah -> Dinas/OPD -> Unit Kerja/Puskesmas -> Alamat + Logo Kanan)
+  const hasLeftLogo = Boolean(profile.logoDataUrl);
+  const hasRightLogo = Boolean(profile.logoKananDataUrl);
   const hasKop =
     Boolean(profile.tampilkanKop) &&
     Boolean(
-      profile.logoDataUrl ||
+      hasLeftLogo ||
+        hasRightLogo ||
         (profile.kopBaris1 && profile.kopBaris1.trim()) ||
         (profile.kopBaris2 && profile.kopBaris2.trim()) ||
         (profile.kopBaris3 && profile.kopBaris3.trim()) ||
@@ -144,11 +147,13 @@ async function generateOfficialPdf(profile, allActivities, selection) {
     );
 
   if (hasKop) {
-    const logoBoxW = profile.logoDataUrl ? 24 : 0;
-    const textCenterX = profile.logoDataUrl
-      ? marginLeft + logoBoxW + (contentWidth - logoBoxW) / 2
-      : pageWidth / 2;
-    const textMaxWidth = profile.logoDataUrl ? contentWidth - logoBoxW - 4 : contentWidth;
+    const leftSlot = hasLeftLogo ? 24 : 0;
+    const rightSlot = hasRightLogo ? 24 : 0;
+    const textCenterX =
+      hasLeftLogo && hasRightLogo
+        ? pageWidth / 2
+        : marginLeft + leftSlot + (contentWidth - leftSlot - rightSlot) / 2;
+    const textMaxWidth = contentWidth - leftSlot - rightSlot - (hasLeftLogo || hasRightLogo ? 4 : 0);
 
     const kopStartY = cursorY;
     let textY = cursorY + 4;
@@ -190,9 +195,9 @@ async function generateOfficialPdf(profile, allActivities, selection) {
       textY += la.length * 3.8;
     }
 
-    const kopHeight = Math.max(textY - kopStartY, profile.logoDataUrl ? 23 : 0);
+    const kopHeight = Math.max(textY - kopStartY, hasLeftLogo || hasRightLogo ? 23 : 0);
 
-    if (profile.logoDataUrl) {
+    if (hasLeftLogo) {
       const dims = await getPdfImageDims(profile.logoDataUrl);
       const fitted = fitPdfRect(dims.width, dims.height, 22, Math.min(25, kopHeight));
       doc.addImage(
@@ -202,6 +207,20 @@ async function generateOfficialPdf(profile, allActivities, selection) {
         kopStartY + Math.max(0, (kopHeight - fitted.h) / 2 - 1),
         fitted.w,
         fitted.h
+      );
+    }
+
+    if (hasRightLogo) {
+      const dimsR = await getPdfImageDims(profile.logoKananDataUrl);
+      const fittedR = fitPdfRect(dimsR.width, dimsR.height, 22, Math.min(25, kopHeight));
+      const rightSlotX = pageWidth - marginRight - 22;
+      doc.addImage(
+        profile.logoKananDataUrl,
+        detectPdfImgFmt(profile.logoKananDataUrl),
+        rightSlotX + (22 - fittedR.w) / 2,
+        kopStartY + Math.max(0, (kopHeight - fittedR.h) / 2 - 1),
+        fittedR.w,
+        fittedR.h
       );
     }
 
