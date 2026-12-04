@@ -296,6 +296,7 @@ function createInitialState() {
     // Profile & Password & Backup
     isSavingProfile: false,
     isSyncingKop: false,
+    isSyncingAtasan: false,
     passwordForm: {
       oldPassword: '',
       newPassword: '',
@@ -2856,6 +2857,45 @@ const profilePdfActions = {
       }
     } finally {
       this.isSyncingKop = false;
+    }
+  },
+
+  async syncAtasanFromAdmin() {
+    this.isSyncingAtasan = true;
+    try {
+      const adminData = await fetchAdminKopTemplateApi(this.session);
+      const hasAtasan = Boolean(
+        adminData.namaAtasan ||
+          adminData.nipAtasan ||
+          adminData.jabatanAtasan ||
+          adminData.ttdAtasanDataUrl
+      );
+      if (!hasAtasan) {
+        this.showToast('Super Admin belum mengisi data Atasan Langsung.', 'error');
+        return;
+      }
+
+      this.profileForm.namaAtasan = adminData.namaAtasan || '';
+      this.profileForm.nipAtasan = adminData.nipAtasan || '';
+      this.profileForm.jabatanAtasan = adminData.jabatanAtasan || '';
+      this.profileForm.ttdAtasanDataUrl = adminData.ttdAtasanDataUrl || '';
+
+      const next = Object.assign(createDefaultProfile(), this.profileForm, {
+        rhkList: this.rhkList,
+      });
+      await saveProfileApi(this.session, this.workspaceOwner.id, next);
+      this.profile = Object.assign(createDefaultProfile(), next);
+      this.profileForm = Object.assign(createDefaultProfile(), next);
+      this.showToast('Data Atasan Langsung berhasil disinkronkan dari Admin!');
+    } catch (err) {
+      const rawMsg = err && err.message ? err.message : 'Gagal sinkron data Atasan dari Admin.';
+      if (rawMsg.indexOf('tidak diizinkan') !== -1 || rawMsg.indexOf('getAdminKopTemplate') !== -1) {
+        this.showToast('Update Code.gs di Apps Script (Deploy -> Manage deployments -> New version) agar tombol sinkron aktif.', 'error');
+      } else {
+        this.showToast(rawMsg, 'error');
+      }
+    } finally {
+      this.isSyncingAtasan = false;
     }
   },
 

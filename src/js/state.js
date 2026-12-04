@@ -146,6 +146,7 @@ function createInitialState() {
     // Profile & Password & Backup
     isSavingProfile: false,
     isSyncingKop: false,
+    isSyncingAtasan: false,
     passwordForm: {
       oldPassword: '',
       newPassword: '',
