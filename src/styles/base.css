@@ -1,0 +1,45 @@
+[x-cloak] {
+  display: none !important;
+}
+
+html {
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+body {
+  background-color: #f4f3ef;
+  color: #181c1a;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 113, 108, 0.35);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 113, 108, 0.55);
+}
+
+.shadow-sheet {
+  box-shadow: 0 1px 2px rgba(24, 28, 26, 0.06), 0 12px 32px -12px rgba(24, 28, 26, 0.12);
+}
+
+.shadow-soft {
+  box-shadow: 0 1px 2px rgba(24, 28, 26, 0.04), 0 4px 12px -4px rgba(24, 28, 26, 0.06);
+}
+
+.safe-pb {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}

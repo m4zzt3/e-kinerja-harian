@@ -1,0 +1,53 @@
+<nav class="no-print safe-pb fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-stone-200 bg-white/95 px-2 pt-2 backdrop-blur lg:hidden" aria-label="Navigasi bawah">
+  <button
+    type="button"
+    @click="switchTab('daily')"
+    class="flex flex-col items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition"
+    :class="activeTab === 'daily' ? 'font-semibold text-brand-700' : 'text-stone-500'"
+  >
+    <i class="fa-solid fa-clipboard-list text-base"></i>
+    <span>Harian</span>
+  </button>
+
+  <button
+    type="button"
+    @click="switchTab('rhk')"
+    class="flex flex-col items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition"
+    :class="activeTab === 'rhk' ? 'font-semibold text-brand-700' : 'text-stone-500'"
+  >
+    <i class="fa-solid fa-bullseye text-base"></i>
+    <span>RHK</span>
+  </button>
+
+  <button
+    type="button"
+    @click="switchTab('pdf')"
+    class="flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-medium transition"
+    :class="activeTab === 'pdf' ? 'font-semibold text-brand-700' : 'text-stone-500'"
+  >
+    <i class="fa-solid fa-file-pdf text-base"></i>
+    <span>Export PDF</span>
+  </button>
+
+  <button
+    type="button"
+    @click="switchTab('profile')"
+    class="flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-medium transition"
+    :class="activeTab === 'profile' ? 'font-semibold text-brand-700' : 'text-stone-500'"
+  >
+    <i class="fa-solid fa-user-gear text-base"></i>
+    <span>Profil</span>
+  </button>
+
+  <template x-if="isSuperAdmin">
+    <button
+      type="button"
+      @click="switchTab('users')"
+      class="flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-medium transition"
+      :class="activeTab === 'users' ? 'font-semibold text-brand-700' : 'text-stone-500'"
+    >
+      <i class="fa-solid fa-users-gear text-base"></i>
+      <span>Users</span>
+    </button>
+  </template>
+</nav>

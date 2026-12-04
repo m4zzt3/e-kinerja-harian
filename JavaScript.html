@@ -1,0 +1,3170 @@
+<script>
+// ============================================================================
+// KONFIGURASI API GOOGLE APPS SCRIPT & CACHE — E-KINERJA HARIAN
+// ============================================================================
+
+const PROD_WEB_APP_URL =
+  'https://script.google.com/macros/s/AKfycbxOEAPjKMFPRTqHwAmQ7-jRCHIzpkgqT_QCmbrWVovQfXw92EGt4n2SikWRzbgudckMLw/exec';
+const DEV_WEB_APP_URL = PROD_WEB_APP_URL;
+const WEB_APP_URLS = [PROD_WEB_APP_URL];
+
+const CACHE_PREFIX = 'EKH_';
+const LS_GAS_URL_KEY = CACHE_PREFIX + 'GAS_WEB_APP_URL';
+const LS_FORCE_LOCAL_KEY = CACHE_PREFIX + 'FORCE_LOCAL_MODE';
+const LS_SESSION_KEY = CACHE_PREFIX + 'AUTH_SESSION';
+
+function isRunningInAppsScript() {
+  return (
+    typeof google !== 'undefined' &&
+    google &&
+    google.script &&
+    typeof google.script.run !== 'undefined'
+  );
+}
+
+function getGasWebAppUrl() {
+  try {
+    if (localStorage.getItem(LS_FORCE_LOCAL_KEY) === '1') return '';
+    const saved = localStorage.getItem(LS_GAS_URL_KEY);
+    if (saved && saved.trim()) return saved.trim();
+  } catch (e) {
+    // ignore
+  }
+  return (WEB_APP_URLS[0] || '').trim();
+}
+
+function setGasWebAppUrl(url) {
+  const cleaned = String(url || '').trim();
+  if (!cleaned) {
+    localStorage.removeItem(LS_GAS_URL_KEY);
+    localStorage.setItem(LS_FORCE_LOCAL_KEY, '1');
+    return;
+  }
+  localStorage.removeItem(LS_FORCE_LOCAL_KEY);
+  localStorage.setItem(LS_GAS_URL_KEY, cleaned);
+}
+
+function clearGasWebAppUrl() {
+  localStorage.removeItem(LS_GAS_URL_KEY);
+  localStorage.setItem(LS_FORCE_LOCAL_KEY, '1');
+}
+
+function isGasUrlValid(url) {
+  const trimmed = String(url || '').trim();
+  return (
+    trimmed.startsWith('https://script.google.com/macros/s/') ||
+    trimmed.startsWith('https://script.googleusercontent.com/')
+  );
+}
+
+async function fetchFromAppsScript(action, args, overrideUrl) {
+  const url = String(overrideUrl || getGasWebAppUrl()).trim();
+  if (!url) {
+    throw new Error('URL Google Apps Script (/exec) belum diatur.');
+  }
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/plain;charset=utf-8',
+    },
+    body: JSON.stringify({ action: action, args: args || [] }),
+    redirect: 'follow',
+  });
+
+  if (!response.ok) {
+    throw new Error('HTTP ' + response.status + ': Gagal terhubung ke server.');
+  }
+
+  const text = await response.text();
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    throw new Error(
+      'Respon server tidak valid. Pastikan akses deploy Apps Script diset ke "Anyone" dan URL berakhiran /exec.'
+    );
+  }
+}
+
+function runApi(action, args, overrideUrl) {
+  const argList = Array.isArray(args) ? args : [];
+
+  if (!overrideUrl && isRunningInAppsScript()) {
+    return new Promise(function (resolve, reject) {
+      const runner = google.script.run
+        .withSuccessHandler(function (res) {
+          resolve(res);
+        })
+        .withFailureHandler(function (err) {
+          reject(new Error(err && err.message ? err.message : String(err)));
+        });
+      if (typeof runner[action] !== 'function') {
+        reject(new Error('Fungsi Apps Script tidak ditemukan: ' + action));
+        return;
+      }
+      runner[action].apply(runner, argList);
+    });
+  }
+
+  return fetchFromAppsScript(action, argList, overrideUrl);
+}
+
+// ============================================================================
+// INITIAL STATE FACTORY — E-KINERJA HARIAN
+// ============================================================================
+
+const DEFAULT_SATUAN_OPTIONS = [
+  'Dokumen',
+  'Kegiatan',
+  'Laporan',
+  'Surat',
+  'Berkas',
+  'Data',
+  'Layanan',
+  'Materi',
+  'Notulen',
+  'File',
+  'Unit',
+];
+
+function createDefaultProfile() {
+  return {
+    nama: '',
+    nip: '',
+    pangkatGolongan: '',
+    jabatan: '',
+    unitKerja: '',
+    instansi: '',
+    kota: '',
+    ttdPegawaiDataUrl: '',
+
+    namaAtasan: '',
+    nipAtasan: '',
+    pangkatAtasan: '',
+    jabatanAtasan: '',
+    ttdAtasanDataUrl: '',
+
+    tampilkanKop: false,
+    logoDataUrl: '',
+    kopBaris1: '',
+    kopBaris2: '',
+    kopBaris3: '',
+    kopAlamat: '',
+
+    paperSize: 'a4',
+    fontFamily: 'times',
+    tampilkanTtd: true,
+    tampilkanKolomRhk: true,
+    tampilkanLampiranFoto: true,
+    judulLaporanHarian: 'LAPORAN KINERJA HARIAN',
+    judulLaporanRekap: 'REKAPITULASI LAPORAN KINERJA HARIAN',
+    rhkList: [],
+  };
+}
+
+function createInitialState() {
+  const today = getTodayIso();
+  const currentMonth = getCurrentMonthIso();
+
+  return {
+    // Auth & Session
+    session: null,
+    sessionUser: {},
+    workspaceOwner: {},
+    backendMode: 'sheets',
+
+    // Login Form
+    loginForm: {
+      username: '',
+      password: '',
+      showPassword: false,
+    },
+    loginLoading: false,
+    loginError: '',
+
+    // Navigation & Scroll isolation
+    activeTab: 'daily',
+    profileMenuOpen: false,
+    _tabScrollPositions: {},
+    isLoadingWorkspace: false,
+    loadError: '',
+
+    // Core Data (isolated per workspaceOwner)
+    profile: createDefaultProfile(),
+    profileForm: createDefaultProfile(),
+    activities: [],
+
+    // Daily Log Filter
+    dailyFilter: {
+      month: currentMonth,
+      showAllMonths: false,
+      search: '',
+    },
+    confirmDeleteActivityId: null,
+
+    // Activity Modal
+    satuanOptions: DEFAULT_SATUAN_OPTIONS,
+    activityModal: {
+      open: false,
+      isEdit: false,
+      isSaving: false,
+      isUploadingPhoto: false,
+      isDragOver: false,
+      customRhkMode: false,
+      error: '',
+      form: {
+        id: '',
+        tanggal: today,
+        waktuMulai: '08:00',
+        waktuSelesai: '10:00',
+        rhk: '',
+        uraian: '',
+        output: '',
+        kuantitas: 1,
+        satuan: 'Dokumen',
+        keterangan: '',
+        photos: [],
+        createdAt: '',
+      },
+    },
+
+    // PDF Export Selection
+    exportSelection: {
+      mode: 'single-day',
+      singleDate: today,
+      activityId: '',
+      startDate: currentMonth + '-01',
+      endDate: today,
+      month: currentMonth,
+      tanggalTandaTangan: today,
+    },
+    isExportingPdf: false,
+    lastExportResult: null,
+    exportError: '',
+
+    // Master RHK Form
+    rhkForm: {
+      id: '',
+      judul: '',
+      indikator: '',
+      satuanDefault: '',
+    },
+    isSavingRhk: false,
+    confirmDeleteRhkId: null,
+
+    // Profile & Password & Backup
+    isSavingProfile: false,
+    passwordForm: {
+      oldPassword: '',
+      newPassword: '',
+      confirmPassword: '',
+    },
+    isChangingPassword: false,
+    restoreMode: 'merge',
+    confirmResetActivities: false,
+
+    // Super Admin Users
+    usersList: [],
+    isLoadingUsers: false,
+    userSearchQuery: '',
+    confirmDeleteUserId: null,
+    userModal: {
+      open: false,
+      isEdit: false,
+      isSaving: false,
+      error: '',
+      form: {
+        id: '',
+        username: '',
+        password: '',
+        nama: '',
+        nip: '',
+        jabatan: '',
+        unitKerja: '',
+        role: 'user',
+        isActive: true,
+        copyKopFromAdmin: true,
+      },
+    },
+
+    // Super Admin Database Connection Config
+    showSheetsConfig: false,
+    draftWebAppUrl: '',
+    isTestingSheets: false,
+    sheetsFeedback: null,
+
+    // Global Click-to-Pick Date/Time/Month Popover
+    bulanPendekList: BULAN_PENDEK_ID,
+    bulanPanjangList: BULAN_PANJANG_ID,
+    hariPendekList: HARI_PENDEK_ID,
+    quickTimePresets: QUICK_TIME_PRESETS,
+    pickerHoursList: PICKER_HOURS_LIST,
+    pickerMinutesList: PICKER_MINUTES_LIST,
+    picker: {
+      type: null, // 'date' | 'time' | 'month' | null
+      value: '',
+      viewYear: new Date().getFullYear(),
+      viewMonth: new Date().getMonth(),
+      top: 0,
+      left: 0,
+      width: 300,
+      onSelect: null,
+    },
+
+    // Lightbox & Toast
+    lightboxPhoto: null,
+    toast: null,
+    _toastTimer: null,
+  };
+}
+
+// ============================================================================
+// CORE LIFECYCLE & WORKSPACE SYNC — E-KINERJA HARIAN
+// ============================================================================
+
+const coreMethods = {
+  async init() {
+    this.registerServiceWorker();
+    this.draftWebAppUrl = getGasWebAppUrl();
+    this.backendMode = isRunningInAppsScript() || getGasWebAppUrl() ? 'sheets' : 'local';
+    this.initRouter();
+
+    const saved = loadSavedSession(this.backendMode);
+    if (saved && saved.user && saved.user.id) {
+      this.session = saved;
+      this.sessionUser = saved.user;
+      this.workspaceOwner = saved.user;
+      this.syncRouteToState();
+      await this.loadWorkspaceWithCache();
+      if (this.activeTab === 'users' && this.isSuperAdmin) {
+        void this.loadUsersList();
+      }
+    } else {
+      this.replaceUrlIfSafe('/login');
+    }
+  },
+
+  registerServiceWorker() {
+    if (
+      typeof navigator !== 'undefined' &&
+      'serviceWorker' in navigator &&
+      !isRunningInAppsScript() &&
+      window.location.protocol !== 'file:'
+    ) {
+      navigator.serviceWorker.register('/sw.js').catch(function () {
+        // Silent ignore in dev/sandbox
+      });
+    }
+  },
+
+  async loadWorkspaceWithCache() {
+    if (!this.session || !this.workspaceOwner || !this.workspaceOwner.id) return;
+    const uid = this.workspaceOwner.id;
+
+    const cached = await getCachedWorkspaceLocal(uid);
+    if (cached.hasCache) {
+      this.profile = Object.assign(createDefaultProfile(), cached.profile);
+      this.profileForm = Object.assign(createDefaultProfile(), cached.profile);
+      this.activities = cached.activities;
+      // Silent background refresh so UI opens instantaneously
+      void this.refreshWorkspace(true);
+    } else {
+      await this.refreshWorkspace(false);
+    }
+  },
+
+  async refreshWorkspace(silent) {
+    if (!this.session || !this.workspaceOwner || !this.workspaceOwner.id) return;
+    const uid = this.workspaceOwner.id;
+
+    if (!silent) this.isLoadingWorkspace = true;
+    this.loadError = '';
+
+    try {
+      const data = await fetchUserWorkspaceApi(this.session, uid);
+      this.profile = Object.assign(createDefaultProfile(), data.profile || {});
+      this.profileForm = Object.assign(createDefaultProfile(), data.profile || {});
+      this.activities = data.activities || [];
+    } catch (err) {
+      const msg = err && err.message ? err.message : 'Gagal memuat ruang dokumen.';
+      if (!silent) this.loadError = msg;
+      if (msg.toLowerCase().indexOf('sesi login') !== -1) {
+        this.logout();
+        this.loginError = msg;
+      }
+    } finally {
+      if (!silent) this.isLoadingWorkspace = false;
+    }
+  },
+
+  showToast(text, tone) {
+    const t = tone === 'error' ? 'error' : 'success';
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer);
+    }
+    this.toast = { text: text, tone: t };
+    const self = this;
+    this._toastTimer = setTimeout(function () {
+      self.toast = null;
+    }, 3600);
+  },
+};
+
+// ============================================================================
+// SPA CLEAN URL ROUTER + ISOLASI POSISI SCROLL PER TAB
+// ============================================================================
+
+const TAB_ROUTES = {
+  daily: '/harian',
+  rhk: '/rhk',
+  pdf: '/pdf',
+  profile: '/profil',
+  users: '/pengguna',
+};
+
+const ROUTE_TO_TAB = {
+  '/': 'daily',
+  '/harian': 'daily',
+  '/rhk': 'rhk',
+  '/pdf': 'pdf',
+  '/profil': 'profile',
+  '/pengguna': 'users',
+};
+
+const routerMethods = {
+  canUseHistoryApi() {
+    if (isRunningInAppsScript()) return false;
+    if (typeof window === 'undefined' || !window.history || !window.history.pushState) {
+      return false;
+    }
+    if (window.location.protocol === 'file:') return false;
+    return true;
+  },
+
+  initRouter() {
+    if (!this.canUseHistoryApi()) return;
+
+    try {
+      window.history.scrollRestoration = 'manual';
+    } catch (e) {
+      // ignore
+    }
+
+    const self = this;
+    window.addEventListener(
+      'scroll',
+      function () {
+        if (self.isAuthenticated && self.activeTab) {
+          self._tabScrollPositions[self.activeTab] = window.scrollY || 0;
+        }
+      },
+      { passive: true }
+    );
+
+    window.addEventListener('popstate', function () {
+      if (!self.isAuthenticated) return;
+      self.syncRouteToState();
+    });
+  },
+
+  syncRouteToState() {
+    if (!this.canUseHistoryApi()) return;
+    const path = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+    let target = ROUTE_TO_TAB[path] || 'daily';
+    if (target === 'users' && !this.isSuperAdmin) {
+      target = 'daily';
+    }
+    this.activeTab = target;
+    if (target === 'users' && this.isSuperAdmin) {
+      void this.loadUsersList();
+    }
+    this.restoreTabScroll(target);
+  },
+
+  replaceUrlIfSafe(path) {
+    if (!this.canUseHistoryApi()) return;
+    try {
+      if (window.location.pathname !== path) {
+        window.history.replaceState({ path: path }, '', path);
+      }
+    } catch (e) {
+      // ignore in restricted iframe
+    }
+  },
+
+  switchTab(tab) {
+    if (tab === 'users' && !this.isSuperAdmin) return;
+    if (this.activeTab) {
+      this._tabScrollPositions[this.activeTab] = window.scrollY || 0;
+    }
+    this.activeTab = tab;
+    this.profileMenuOpen = false;
+    this.closePicker();
+
+    if (tab === 'profile') {
+      this.profileForm = Object.assign(createDefaultProfile(), this.profile);
+    }
+    if (tab === 'users' && this.isSuperAdmin) {
+      void this.loadUsersList();
+    }
+
+    const routePath = TAB_ROUTES[tab] || '/harian';
+    if (this.canUseHistoryApi()) {
+      try {
+        if (window.location.pathname !== routePath) {
+          window.history.pushState({ tab: tab }, '', routePath);
+        }
+      } catch (e) {
+        // ignore
+      }
+    }
+    this.restoreTabScroll(tab);
+  },
+
+  restoreTabScroll(tab) {
+    const savedY = this._tabScrollPositions[tab] || 0;
+    this.$nextTick(function () {
+      window.scrollTo({ top: savedY, left: 0, behavior: 'instant' });
+    });
+  },
+};
+
+// ============================================================================
+// HELPERS: TANGGAL INDONESIA, WAKTU, CRYPTO SHA-256 & KOMPRESI GAMBAR
+// ============================================================================
+
+const HARI_PANJANG_ID = [
+  'Minggu',
+  'Senin',
+  'Selasa',
+  'Rabu',
+  'Kamis',
+  'Jumat',
+  'Sabtu',
+];
+
+const HARI_PENDEK_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+const BULAN_PANJANG_ID = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+const BULAN_PENDEK_ID = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+const QUICK_TIME_PRESETS = [
+  '07:30',
+  '08:00',
+  '09:00',
+  '10:00',
+  '12:00',
+  '13:00',
+  '15:00',
+  '16:00',
+];
+
+const PICKER_HOURS_LIST = Array.from({ length: 24 }, function (_, i) {
+  return String(i).padStart(2, '0');
+});
+
+const PICKER_MINUTES_LIST = Array.from({ length: 12 }, function (_, i) {
+  return String(i * 5).padStart(2, '0');
+});
+
+const DEFAULT_SUPERADMIN_PASSWORD_HASH =
+  '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9';
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function getTodayIso() {
+  const now = new Date();
+  return now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate());
+}
+
+function getYesterdayIso() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+
+function getCurrentMonthIso() {
+  const now = new Date();
+  return now.getFullYear() + '-' + pad2(now.getMonth() + 1);
+}
+
+function getNowTimeHm() {
+  const now = new Date();
+  return pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+}
+
+function parseIsoDate(isoDate) {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(isoDate))) return null;
+  const parts = String(isoDate).split('-').map(Number);
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  if (d.getFullYear() !== parts[0] || d.getMonth() !== parts[1] - 1 || d.getDate() !== parts[2]) {
+    return null;
+  }
+  return d;
+}
+
+function formatTanggalIndo(isoDate) {
+  const d = parseIsoDate(isoDate);
+  if (!d) return isoDate || '-';
+  return d.getDate() + ' ' + BULAN_PANJANG_ID[d.getMonth()] + ' ' + d.getFullYear();
+}
+
+function formatHariTanggalIndo(isoDate) {
+  const d = parseIsoDate(isoDate);
+  if (!d) return isoDate || '-';
+  return HARI_PANJANG_ID[d.getDay()] + ', ' + d.getDate() + ' ' + BULAN_PANJANG_ID[d.getMonth()] + ' ' + d.getFullYear();
+}
+
+function formatTanggalPendek(isoDate) {
+  const d = parseIsoDate(isoDate);
+  if (!d) return isoDate || '-';
+  return pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear();
+}
+
+function formatBulanTahun(isoMonth) {
+  if (!isoMonth || !/^\d{4}-\d{2}$/.test(String(isoMonth))) return isoMonth || '-';
+  const parts = String(isoMonth).split('-').map(Number);
+  if (parts[1] < 1 || parts[1] > 12) return isoMonth;
+  return BULAN_PANJANG_ID[parts[1] - 1] + ' ' + parts[0];
+}
+
+function normalizeTimeHm(raw) {
+  const s = String(raw || '').trim().replace(/^'+/, '');
+  if (!s) return '';
+  const hmMatch = s.match(/^(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?$/);
+  if (hmMatch) {
+    const h = Number(hmMatch[1]);
+    const m = Number(hmMatch[2]);
+    if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+      return pad2(h) + ':' + pad2(m);
+    }
+  }
+  if (s.indexOf('T') !== -1) {
+    const d = new Date(s);
+    if (!isNaN(d.getTime())) {
+      return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    }
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    return '';
+  }
+  return s;
+}
+
+function hitungDurasiMenit(mulai, selesai) {
+  const m1 = normalizeTimeHm(mulai);
+  const m2 = normalizeTimeHm(selesai);
+  if (!m1 || !m2) return 0;
+  const p1 = m1.split(':').map(Number);
+  const p2 = m2.split(':').map(Number);
+  const t1 = p1[0] * 60 + p1[1];
+  const t2 = p2[0] * 60 + p2[1];
+  return t2 > t1 ? t2 - t1 : 0;
+}
+
+function formatDurasi(totalMenit) {
+  if (!totalMenit || totalMenit <= 0) return '-';
+  const jam = Math.floor(totalMenit / 60);
+  const menit = totalMenit % 60;
+  if (jam === 0) return menit + ' mnt';
+  if (menit === 0) return jam + ' jam';
+  return jam + ' jam ' + menit + ' mnt';
+}
+
+function sanitizeFilename(value) {
+  return String(value || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9\s_-]/g, '')
+    .replace(/\s+/g, '_')
+    .slice(0, 48);
+}
+
+// SHA-256 (Web Crypto + Pure JS fallback)
+async function sha256Hex(input) {
+  const data = new TextEncoder().encode(String(input || ''));
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const buf = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(buf))
+      .map(function (b) {
+        return b.toString(16).padStart(2, '0');
+      })
+      .join('');
+  }
+  return sha256Fallback(data);
+}
+
+function sha256Fallback(msg) {
+  const K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
+    0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+    0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+    0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+    0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+    0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ];
+  const H = [
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ];
+  const bitLen = msg.length * 8;
+  const paddedLen = Math.ceil((msg.length + 9) / 64) * 64;
+  const padded = new Uint8Array(paddedLen);
+  padded.set(msg);
+  padded[msg.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+
+  const W = new Uint32Array(64);
+  const rotr = function (n, x) {
+    return (x >>> n) | (x << (32 - n));
+  };
+
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i++) W[i] = view.getUint32(offset + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(7, W[i - 15]) ^ rotr(18, W[i - 15]) ^ (W[i - 15] >>> 3);
+      const s1 = rotr(17, W[i - 2]) ^ rotr(19, W[i - 2]) ^ (W[i - 2] >>> 10);
+      W[i] = (W[i - 16] + s0 + W[i - 7] + s1) >>> 0;
+    }
+    let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(6, e) ^ rotr(11, e) ^ rotr(25, e);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
+      const S0 = rotr(2, a) ^ rotr(13, a) ^ rotr(22, a);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + temp1) >>> 0; d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+    }
+    H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+    H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+  }
+  return H.map(function (v) {
+    return v.toString(16).padStart(8, '0');
+  }).join('');
+}
+
+// Image Compression (fits Google Sheets 4x45k chunks safely)
+const MAX_PHOTO_DATAURL_CHARS = 172000;
+const MAX_ASSET_DATAURL_CHARS = 44000;
+
+function loadHtmlImage(src) {
+  return new Promise(function (resolve, reject) {
+    const img = new Image();
+    img.onload = function () {
+      resolve(img);
+    };
+    img.onerror = function () {
+      reject(new Error('Gagal membaca berkas gambar.'));
+    };
+    img.src = src;
+  });
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise(function (resolve, reject) {
+    const reader = new FileReader();
+    reader.onload = function () {
+      resolve(String(reader.result || ''));
+    };
+    reader.onerror = function () {
+      reject(new Error('Gagal membaca file dari perangkat.'));
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function estimateDataUrlKb(dataUrl) {
+  if (!dataUrl) return 0;
+  const idx = dataUrl.indexOf(',');
+  const base64 = idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl;
+  return Math.max(1, Math.round((base64.length * 3) / 4 / 1024));
+}
+
+function renderCanvasDataUrl(img, maxDim, mimeType, quality) {
+  let width = img.naturalWidth || img.width;
+  let height = img.naturalHeight || img.height;
+  if (width > maxDim || height > maxDim) {
+    if (width >= height) {
+      height = Math.round((height * maxDim) / width);
+      width = maxDim;
+    } else {
+      width = Math.round((width * maxDim) / height);
+      height = maxDim;
+    }
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (mimeType === 'image/jpeg') {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+  } else {
+    ctx.clearRect(0, 0, width, height);
+  }
+  ctx.drawImage(img, 0, 0, width, height);
+  return {
+    dataUrl: canvas.toDataURL(mimeType, quality),
+    width: width,
+    height: height,
+  };
+}
+
+async function compressPhotoFile(file) {
+  if (!file || !file.type || !file.type.startsWith('image/')) {
+    throw new Error('File bukan gambar yang valid.');
+  }
+  const raw = await readFileAsDataUrl(file);
+  const img = await loadHtmlImage(raw);
+  let maxDim = 1200;
+  let quality = 0.76;
+  let rendered = renderCanvasDataUrl(img, maxDim, 'image/jpeg', quality);
+  let attempts = 0;
+  while (rendered.dataUrl.length > MAX_PHOTO_DATAURL_CHARS && attempts < 5) {
+    attempts++;
+    quality = Math.max(0.45, quality - 0.1);
+    maxDim = Math.round(maxDim * 0.82);
+    rendered = renderCanvasDataUrl(img, maxDim, 'image/jpeg', quality);
+  }
+  const cleanName = String(file.name || '').replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
+  return {
+    id: 'FOTO-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+    dataUrl: rendered.dataUrl,
+    caption: cleanName || 'Dokumentasi kegiatan',
+    fileName: file.name || 'foto.jpg',
+    sizeKb: estimateDataUrlKb(rendered.dataUrl),
+    width: rendered.width,
+    height: rendered.height,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+async function compressBrandAsset(file) {
+  if (!file || !file.type || !file.type.startsWith('image/')) {
+    throw new Error('Pilih file gambar (PNG, JPG, atau WEBP).');
+  }
+  const raw = await readFileAsDataUrl(file);
+  const img = await loadHtmlImage(raw);
+  let dim = 360;
+  let rendered = renderCanvasDataUrl(img, dim, 'image/png', 0.9);
+  let attempts = 0;
+  while (rendered.dataUrl.length > MAX_ASSET_DATAURL_CHARS && attempts < 4) {
+    attempts++;
+    dim = Math.round(dim * 0.75);
+    rendered = renderCanvasDataUrl(img, dim, 'image/png', 0.85);
+  }
+  if (rendered.dataUrl.length > MAX_ASSET_DATAURL_CHARS) {
+    rendered = renderCanvasDataUrl(img, 240, 'image/jpeg', 0.72);
+  }
+  return rendered.dataUrl;
+}
+
+// ============================================================================
+// HELPERS: FILTER LAPORAN & GENERATOR PDF RESMI (A4 & F4) — jsPDF + AutoTable
+// ============================================================================
+
+function computeFilteredReport(allActivities, selection) {
+  const list = Array.isArray(allActivities) ? allActivities : [];
+  let matched = [];
+  let isMultiDay = false;
+  let periodLabel = 'Hari / Tanggal';
+  let periodValue = '';
+  let suggestedFileBase = 'Laporan_Harian_EKinerja';
+
+  if (selection.mode === 'single-activity') {
+    matched = list.filter(function (a) {
+      return a.id === selection.activityId;
+    });
+    const act = matched[0] || null;
+    isMultiDay = false;
+    periodLabel = 'Hari / Tanggal';
+    periodValue = act ? formatHariTanggalIndo(act.tanggal) : '-';
+    const slugSource = act ? (act.rhk || act.output || act.uraian || 'Kegiatan') : 'Kegiatan';
+    const shortSlug = sanitizeFilename(slugSource).slice(0, 28);
+    suggestedFileBase =
+      'Laporan_Kegiatan_' +
+      (act && act.tanggal ? act.tanggal : getTodayIso()) +
+      (shortSlug ? '_' + shortSlug : '');
+  } else if (selection.mode === 'single-day') {
+    matched = list.filter(function (a) {
+      return a.tanggal === selection.singleDate;
+    });
+    isMultiDay = false;
+    periodLabel = 'Hari / Tanggal';
+    periodValue = formatHariTanggalIndo(selection.singleDate);
+    suggestedFileBase = 'Laporan_Harian_EKinerja_' + selection.singleDate;
+  } else if (selection.mode === 'date-range') {
+    const start = selection.startDate <= selection.endDate ? selection.startDate : selection.endDate;
+    const end = selection.startDate <= selection.endDate ? selection.endDate : selection.startDate;
+    matched = list.filter(function (a) {
+      return a.tanggal >= start && a.tanggal <= end;
+    });
+    isMultiDay = true;
+    periodLabel = 'Periode Laporan';
+    periodValue =
+      start === end
+        ? formatHariTanggalIndo(start)
+        : formatTanggalIndo(start) + ' s.d. ' + formatTanggalIndo(end);
+    suggestedFileBase = 'Rekap_EKinerja_' + start + '_sd_' + end;
+  } else {
+    matched = list.filter(function (a) {
+      return String(a.tanggal || '').indexOf(selection.month) === 0;
+    });
+    isMultiDay = true;
+    periodLabel = 'Periode Bulan';
+    periodValue = formatBulanTahun(selection.month);
+    suggestedFileBase = 'Rekap_EKinerja_' + selection.month;
+  }
+
+  const ordered = matched.slice().sort(function (a, b) {
+    if (a.tanggal !== b.tanggal) return String(a.tanggal).localeCompare(String(b.tanggal));
+    if (a.waktuMulai !== b.waktuMulai) return String(a.waktuMulai).localeCompare(String(b.waktuMulai));
+    return String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+  });
+
+  let totalMinutes = 0;
+  let totalPhotos = 0;
+  const dateSet = {};
+  ordered.forEach(function (item) {
+    totalMinutes += hitungDurasiMenit(item.waktuMulai, item.waktuSelesai);
+    totalPhotos += (item.photos && item.photos.length) || 0;
+    if (item.tanggal) dateSet[item.tanggal] = true;
+  });
+
+  return {
+    activities: ordered,
+    isMultiDay: isMultiDay,
+    periodLabel: periodLabel,
+    periodValue: periodValue,
+    totalMinutes: totalMinutes,
+    totalPhotos: totalPhotos,
+    uniqueDatesCount: Object.keys(dateSet).length,
+    suggestedFileBase: suggestedFileBase,
+  };
+}
+
+function getPdfImageDims(dataUrl) {
+  return new Promise(function (resolve) {
+    const img = new Image();
+    img.onload = function () {
+      resolve({ width: img.naturalWidth || 100, height: img.naturalHeight || 100 });
+    };
+    img.onerror = function () {
+      resolve({ width: 100, height: 100 });
+    };
+    img.src = dataUrl;
+  });
+}
+
+function detectPdfImgFmt(dataUrl) {
+  return String(dataUrl || '').indexOf('data:image/png') === 0 ? 'PNG' : 'JPEG';
+}
+
+function fitPdfRect(srcW, srcH, maxW, maxH) {
+  if (!srcW || !srcH) return { w: maxW, h: maxH };
+  const ratio = Math.min(maxW / srcW, maxH / srcH);
+  return { w: srcW * ratio, h: srcH * ratio };
+}
+
+async function generateOfficialPdf(profile, allActivities, selection) {
+  if (!window.jspdf || !window.jspdf.jsPDF) {
+    throw new Error('Library jsPDF belum termuat. Periksa koneksi internet Anda.');
+  }
+
+  const report = computeFilteredReport(allActivities, selection);
+  const pageFormat = profile.paperSize === 'f4' ? [215, 330] : [210, 297];
+
+  const JsPdfCtor = window.jspdf.jsPDF;
+  const doc = new JsPdfCtor({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: pageFormat,
+    compress: true,
+  });
+
+  const font = profile.fontFamily === 'helvetica' ? 'helvetica' : 'times';
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginLeft = 18;
+  const marginRight = 16;
+  const marginTop = 16;
+  const marginBottom = 16;
+  const contentWidth = pageWidth - marginLeft - marginRight;
+
+  let cursorY = marginTop;
+
+  // 1. KOP SURAT (Pemerintah -> Dinas/OPD -> Unit Kerja/Puskesmas -> Alamat)
+  const hasKop =
+    Boolean(profile.tampilkanKop) &&
+    Boolean(
+      profile.logoDataUrl ||
+        (profile.kopBaris1 && profile.kopBaris1.trim()) ||
+        (profile.kopBaris2 && profile.kopBaris2.trim()) ||
+        (profile.kopBaris3 && profile.kopBaris3.trim()) ||
+        (profile.kopAlamat && profile.kopAlamat.trim())
+    );
+
+  if (hasKop) {
+    const logoBoxW = profile.logoDataUrl ? 24 : 0;
+    const textCenterX = profile.logoDataUrl
+      ? marginLeft + logoBoxW + (contentWidth - logoBoxW) / 2
+      : pageWidth / 2;
+    const textMaxWidth = profile.logoDataUrl ? contentWidth - logoBoxW - 4 : contentWidth;
+
+    const kopStartY = cursorY;
+    let textY = cursorY + 4;
+    const hasBaris3 = Boolean(profile.kopBaris3 && profile.kopBaris3.trim());
+
+    if (profile.kopBaris1 && profile.kopBaris1.trim()) {
+      doc.setFont(font, 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(20, 24, 22);
+      const l1 = doc.splitTextToSize(profile.kopBaris1.trim().toUpperCase(), textMaxWidth);
+      doc.text(l1, textCenterX, textY, { align: 'center' });
+      textY += l1.length * 4.6;
+    }
+
+    if (profile.kopBaris2 && profile.kopBaris2.trim()) {
+      doc.setFont(font, 'bold');
+      doc.setFontSize(hasBaris3 ? 12 : 13.5);
+      doc.setTextColor(18, 22, 20);
+      const l2 = doc.splitTextToSize(profile.kopBaris2.trim().toUpperCase(), textMaxWidth);
+      doc.text(l2, textCenterX, textY, { align: 'center' });
+      textY += l2.length * (hasBaris3 ? 4.9 : 5.4);
+    }
+
+    if (hasBaris3) {
+      doc.setFont(font, 'bold');
+      doc.setFontSize(13.5);
+      doc.setTextColor(12, 16, 14);
+      const l3 = doc.splitTextToSize(profile.kopBaris3.trim().toUpperCase(), textMaxWidth);
+      doc.text(l3, textCenterX, textY, { align: 'center' });
+      textY += l3.length * 5.4;
+    }
+
+    if (profile.kopAlamat && profile.kopAlamat.trim()) {
+      doc.setFont(font, 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(65, 72, 69);
+      const la = doc.splitTextToSize(profile.kopAlamat.trim(), textMaxWidth);
+      doc.text(la, textCenterX, textY, { align: 'center' });
+      textY += la.length * 3.8;
+    }
+
+    const kopHeight = Math.max(textY - kopStartY, profile.logoDataUrl ? 23 : 0);
+
+    if (profile.logoDataUrl) {
+      const dims = await getPdfImageDims(profile.logoDataUrl);
+      const fitted = fitPdfRect(dims.width, dims.height, 22, Math.min(25, kopHeight));
+      doc.addImage(
+        profile.logoDataUrl,
+        detectPdfImgFmt(profile.logoDataUrl),
+        marginLeft + (22 - fitted.w) / 2,
+        kopStartY + Math.max(0, (kopHeight - fitted.h) / 2 - 1),
+        fitted.w,
+        fitted.h
+      );
+    }
+
+    cursorY = kopStartY + kopHeight + 2;
+    doc.setDrawColor(24, 28, 26);
+    doc.setLineWidth(0.75);
+    doc.line(marginLeft, cursorY, pageWidth - marginRight, cursorY);
+    doc.setLineWidth(0.25);
+    doc.line(marginLeft, cursorY + 1.1, pageWidth - marginRight, cursorY + 1.1);
+    cursorY += 7;
+  }
+
+  // 2. JUDUL
+  const titleText = String(
+    report.isMultiDay
+      ? profile.judulLaporanRekap || 'REKAPITULASI LAPORAN KINERJA HARIAN'
+      : profile.judulLaporanHarian || 'LAPORAN KINERJA HARIAN'
+  ).toUpperCase();
+
+  doc.setFont(font, 'bold');
+  doc.setFontSize(13);
+  doc.setTextColor(18, 22, 20);
+  doc.text(titleText, pageWidth / 2, cursorY, { align: 'center' });
+  cursorY += 5.5;
+
+  doc.setFont(font, 'normal');
+  doc.setFontSize(10);
+  doc.setTextColor(55, 63, 60);
+  doc.text(report.periodLabel + ': ' + report.periodValue, pageWidth / 2, cursorY, { align: 'center' });
+  cursorY += 8;
+
+  // 3. IDENTITAS PEGAWAI
+  const idRows = [
+    ['Nama', (profile.nama || '').trim() || '-'],
+    ['NIP', (profile.nip || '').trim() || '-'],
+  ];
+  if (profile.pangkatGolongan && profile.pangkatGolongan.trim()) {
+    idRows.push(['Pangkat / Gol.', profile.pangkatGolongan.trim()]);
+  }
+  idRows.push(['Jabatan', (profile.jabatan || '').trim() || '-']);
+  if (profile.unitKerja && profile.unitKerja.trim()) {
+    idRows.push(['Unit Kerja', profile.unitKerja.trim()]);
+  }
+  if (profile.instansi && profile.instansi.trim()) {
+    idRows.push(['Instansi', profile.instansi.trim()]);
+  }
+
+  doc.setFontSize(10);
+  doc.setTextColor(20, 24, 22);
+  const labelW = 34;
+  const colonX = marginLeft + labelW;
+  const valueX = colonX + 3.5;
+  const valueMaxW = contentWidth - labelW - 4;
+
+  idRows.forEach(function (pair) {
+    doc.setFont(font, 'bold');
+    doc.text(pair[0], marginLeft, cursorY);
+    doc.setFont(font, 'normal');
+    doc.text(':', colonX, cursorY);
+    const wrapped = doc.splitTextToSize(pair[1], valueMaxW);
+    doc.text(wrapped, valueX, cursorY);
+    cursorY += Math.max(5.2, wrapped.length * 4.6);
+  });
+
+  cursorY += 3;
+
+  // 4. TABEL KEGIATAN
+  const includeRhk = Boolean(profile.tampilkanKolomRhk);
+  const headCols = ['No', report.isMultiDay ? 'Tanggal & Waktu' : 'Waktu'];
+  if (includeRhk) headCols.push('RHK / Indikator');
+  headCols.push('Uraian Kegiatan', 'Output / Hasil', 'Vol.', 'Ket.');
+
+  const bodyRows = report.activities.map(function (item, idx) {
+    const timeStr =
+      item.waktuMulai && item.waktuSelesai
+        ? item.waktuMulai + ' - ' + item.waktuSelesai
+        : item.waktuMulai || '-';
+    const waktuCell = report.isMultiDay
+      ? formatTanggalPendek(item.tanggal) + '\n' + timeStr
+      : timeStr;
+    const fotoCount = (item.photos && item.photos.length) || 0;
+    const fotoNote =
+      fotoCount > 0
+        ? (item.keterangan ? item.keterangan + '\n' : '') + '(' + fotoCount + ' foto)'
+        : item.keterangan || '-';
+
+    const row = [String(idx + 1), waktuCell];
+    if (includeRhk) row.push((item.rhk || '').trim() || '-');
+    row.push(
+      (item.uraian || '').trim() || '-',
+      (item.output || '').trim() || '-',
+      String(item.kuantitas || 1) + ' ' + String(item.satuan || ''),
+      fotoNote
+    );
+    return row;
+  });
+
+  const colStyles = {};
+  let ci = 0;
+  colStyles[ci++] = { cellWidth: 9, halign: 'center' };
+  colStyles[ci++] = { cellWidth: report.isMultiDay ? 24 : 21, halign: 'center' };
+  if (includeRhk) colStyles[ci++] = { cellWidth: 28, halign: 'left' };
+  colStyles[ci++] = { halign: 'left' };
+  colStyles[ci++] = { cellWidth: includeRhk ? 30 : 36, halign: 'left' };
+  colStyles[ci++] = { cellWidth: 18, halign: 'center' };
+  colStyles[ci++] = { cellWidth: 20, halign: 'left' };
+
+  doc.autoTable({
+    startY: cursorY,
+    head: [headCols],
+    body: bodyRows,
+    margin: { top: marginTop, bottom: marginBottom + 6, left: marginLeft, right: marginRight },
+    theme: 'grid',
+    showHead: 'everyPage',
+    rowPageBreak: 'avoid',
+    styles: {
+      font: font,
+      fontSize: 9,
+      textColor: [22, 26, 24],
+      lineColor: [90, 98, 94],
+      lineWidth: 0.2,
+      cellPadding: { top: 2.4, right: 2.2, bottom: 2.4, left: 2.2 },
+      valign: 'top',
+      overflow: 'linebreak',
+    },
+    headStyles: {
+      fillColor: [232, 239, 236],
+      textColor: [18, 36, 30],
+      fontStyle: 'bold',
+      halign: 'center',
+      valign: 'middle',
+      lineColor: [70, 82, 77],
+      lineWidth: 0.25,
+    },
+    columnStyles: colStyles,
+  });
+
+  cursorY = (doc.lastAutoTable && doc.lastAutoTable.finalY ? doc.lastAutoTable.finalY : cursorY + 20) + 5;
+
+  const summaryParts = ['Total Kegiatan: ' + report.activities.length];
+  if (report.isMultiDay) summaryParts.push('Hari Kerja Tercatat: ' + report.uniqueDatesCount + ' hari');
+  if (report.totalMinutes > 0) summaryParts.push('Total Durasi: ' + formatDurasi(report.totalMinutes));
+  if (profile.tampilkanLampiranFoto && report.totalPhotos > 0) {
+    summaryParts.push('Lampiran Foto: ' + report.totalPhotos + ' dokumentasi');
+  }
+  doc.setFont(font, 'italic');
+  doc.setFontSize(8.5);
+  doc.setTextColor(70, 78, 74);
+  doc.text(summaryParts.join('   |   '), marginLeft, cursorY);
+  cursorY += 10;
+
+  // 5. BLOK TANDA TANGAN
+  if (profile.tampilkanTtd) {
+    if (cursorY + 48 > pageHeight - marginBottom - 4) {
+      doc.addPage();
+      cursorY = marginTop + 6;
+    }
+
+    const leftCenter = marginLeft + contentWidth * 0.24;
+    const rightCenter = marginLeft + contentWidth * 0.76;
+    const colMaxW = contentWidth * 0.44;
+
+    doc.setFont(font, 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(20, 24, 22);
+
+    const tglTtd = formatTanggalIndo(selection.tanggalTandaTangan);
+    const tempatTgl = profile.kota && profile.kota.trim() ? profile.kota.trim() + ', ' + tglTtd : tglTtd;
+
+    doc.text('Mengetahui,', leftCenter, cursorY, { align: 'center' });
+    doc.text(tempatTgl, rightCenter, cursorY, { align: 'center' });
+    cursorY += 5;
+
+    const jabAtasanLines = doc.splitTextToSize((profile.jabatanAtasan || '').trim() || 'Atasan Langsung,', colMaxW);
+    const jabPegawaiLines = doc.splitTextToSize('Pegawai yang Melaporkan,', colMaxW);
+    doc.text(jabAtasanLines, leftCenter, cursorY, { align: 'center' });
+    doc.text(jabPegawaiLines, rightCenter, cursorY, { align: 'center' });
+
+    const linesCount = Math.max(jabAtasanLines.length, jabPegawaiLines.length);
+    const ttdStartY = cursorY + linesCount * 4.5 + 1;
+    const ttdH = 20;
+
+    if (profile.ttdAtasanDataUrl) {
+      const d1 = await getPdfImageDims(profile.ttdAtasanDataUrl);
+      const f1 = fitPdfRect(d1.width, d1.height, 36, 17);
+      doc.addImage(
+        profile.ttdAtasanDataUrl,
+        detectPdfImgFmt(profile.ttdAtasanDataUrl),
+        leftCenter - f1.w / 2,
+        ttdStartY + (ttdH - f1.h) / 2,
+        f1.w,
+        f1.h
+      );
+    }
+    if (profile.ttdPegawaiDataUrl) {
+      const d2 = await getPdfImageDims(profile.ttdPegawaiDataUrl);
+      const f2 = fitPdfRect(d2.width, d2.height, 36, 17);
+      doc.addImage(
+        profile.ttdPegawaiDataUrl,
+        detectPdfImgFmt(profile.ttdPegawaiDataUrl),
+        rightCenter - f2.w / 2,
+        ttdStartY + (ttdH - f2.h) / 2,
+        f2.w,
+        f2.h
+      );
+    }
+
+    const nameY = ttdStartY + ttdH + 4;
+    const namaAtasan = (profile.namaAtasan || '').trim() || '........................................';
+    const namaPegawai = (profile.nama || '').trim() || '........................................';
+
+    doc.setFont(font, 'bold');
+    doc.setFontSize(10);
+    doc.text(namaAtasan, leftCenter, nameY, { align: 'center' });
+    doc.text(namaPegawai, rightCenter, nameY, { align: 'center' });
+
+    const wAtasan = Math.min(colMaxW, doc.getTextWidth(namaAtasan));
+    const wPegawai = Math.min(colMaxW, doc.getTextWidth(namaPegawai));
+    doc.setDrawColor(30, 34, 32);
+    doc.setLineWidth(0.25);
+    doc.line(leftCenter - wAtasan / 2, nameY + 1, leftCenter + wAtasan / 2, nameY + 1);
+    doc.line(rightCenter - wPegawai / 2, nameY + 1, rightCenter + wPegawai / 2, nameY + 1);
+
+    doc.setFont(font, 'normal');
+    doc.setFontSize(9.5);
+    doc.text((profile.nipAtasan || '').trim() ? 'NIP. ' + profile.nipAtasan.trim() : 'NIP. -', leftCenter, nameY + 5.2, { align: 'center' });
+    doc.text((profile.nip || '').trim() ? 'NIP. ' + profile.nip.trim() : 'NIP. -', rightCenter, nameY + 5.2, { align: 'center' });
+  }
+
+  // 6. LAMPIRAN FOTO
+  const allPhotos = [];
+  if (profile.tampilkanLampiranFoto) {
+    report.activities.forEach(function (act, idx) {
+      (act.photos || []).forEach(function (ph) {
+        allPhotos.push({
+          activityIndex: idx + 1,
+          activityDate: act.tanggal,
+          activityUraian: act.uraian,
+          photo: ph,
+        });
+      });
+    });
+  }
+
+  if (allPhotos.length > 0) {
+    doc.addPage();
+    let photoY = marginTop;
+
+    const drawHeader = function (isCont) {
+      doc.setFont(font, 'bold');
+      doc.setFontSize(12);
+      doc.setTextColor(18, 22, 20);
+      doc.text(
+        isCont ? 'LAMPIRAN DOKUMENTASI KEGIATAN (LANJUTAN)' : 'LAMPIRAN DOKUMENTASI KEGIATAN',
+        pageWidth / 2,
+        photoY,
+        { align: 'center' }
+      );
+      photoY += 5;
+      doc.setFont(font, 'normal');
+      doc.setFontSize(9.5);
+      doc.setTextColor(65, 72, 69);
+      doc.text(report.periodLabel + ': ' + report.periodValue, pageWidth / 2, photoY, { align: 'center' });
+      photoY += 4;
+      doc.setDrawColor(160, 168, 164);
+      doc.setLineWidth(0.25);
+      doc.line(marginLeft, photoY, pageWidth - marginRight, photoY);
+      photoY += 6;
+    };
+
+    drawHeader(false);
+
+    const colGap = 6;
+    const cardW = (contentWidth - colGap) / 2;
+    const imgBoxH = 54;
+    const cardPad = 3;
+    const cardTotalH = imgBoxH + 22;
+
+    for (let i = 0; i < allPhotos.length; i += 2) {
+      if (photoY + cardTotalH > pageHeight - marginBottom - 6) {
+        doc.addPage();
+        photoY = marginTop;
+        drawHeader(true);
+      }
+
+      const pair = allPhotos.slice(i, i + 2);
+      for (let col = 0; col < pair.length; col++) {
+        const item = pair[col];
+        const cardX = marginLeft + col * (cardW + colGap);
+
+        doc.setDrawColor(185, 192, 189);
+        doc.setFillColor(250, 250, 248);
+        doc.setLineWidth(0.25);
+        doc.roundedRect(cardX, photoY, cardW, cardTotalH, 1.5, 1.5, 'FD');
+
+        const innerX = cardX + cardPad;
+        const innerY = photoY + cardPad;
+        const innerW = cardW - cardPad * 2;
+        const innerH = imgBoxH - cardPad;
+
+        doc.setFillColor(240, 242, 240);
+        doc.rect(innerX, innerY, innerW, innerH, 'F');
+
+        const dims =
+          item.photo.width && item.photo.height
+            ? { width: item.photo.width, height: item.photo.height }
+            : await getPdfImageDims(item.photo.dataUrl);
+        const fitted = fitPdfRect(dims.width, dims.height, innerW, innerH);
+        doc.addImage(
+          item.photo.dataUrl,
+          detectPdfImgFmt(item.photo.dataUrl),
+          innerX + (innerW - fitted.w) / 2,
+          innerY + (innerH - fitted.h) / 2,
+          fitted.w,
+          fitted.h
+        );
+
+        const capY = innerY + innerH + 4.5;
+        doc.setFont(font, 'bold');
+        doc.setFontSize(8.2);
+        doc.setTextColor(25, 82, 66);
+        doc.text('Kegiatan #' + item.activityIndex + ' • ' + formatTanggalPendek(item.activityDate), innerX, capY);
+
+        doc.setFont(font, 'normal');
+        doc.setFontSize(8.3);
+        doc.setTextColor(35, 40, 38);
+        const rawCap = (item.photo.caption || '').trim() || (item.activityUraian || '').trim() || 'Dokumentasi kegiatan';
+        doc.text(doc.splitTextToSize(rawCap, innerW).slice(0, 3), innerX, capY + 4.2);
+      }
+      photoY += cardTotalH + 6;
+    }
+  }
+
+  // 7. NOMOR HALAMAN
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    doc.setFont(font, 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(115, 122, 118);
+    const fy = pageHeight - 8;
+    doc.text('Data Dukung E-Kinerja', marginLeft, fy);
+    doc.text('Halaman ' + p + ' dari ' + totalPages, pageWidth - marginRight, fy, { align: 'right' });
+  }
+
+  const nameSlug = profile.nama && profile.nama.trim() ? '_' + sanitizeFilename(profile.nama) : '';
+  const fileName = report.suggestedFileBase + nameSlug + '.pdf';
+  const buf = doc.output('arraybuffer');
+  const sizeKb = Math.max(1, Math.round(buf.byteLength / 1024));
+
+  doc.save(fileName);
+  return { fileName: fileName, sizeKb: sizeKb, pageCount: totalPages };
+}
+
+// ============================================================================
+// HELPERS: INDEXEDDB CACHE & UNIFIED API CLIENT (SHEETS + LOCAL FALLBACK)
+// ============================================================================
+
+const LOCAL_DB_NAME = 'ekinerja_harian_v2_db';
+const LOCAL_DB_VERSION = 1;
+const STORE_ACTIVITIES = 'activities';
+const STORE_SETTINGS = 'settings';
+const STORE_USERS = 'users';
+const DEFAULT_SUPERADMIN_ID = 'USR-SUPERADMIN';
+
+let _idbPromise = null;
+
+function openLocalDb() {
+  if (_idbPromise) return _idbPromise;
+  _idbPromise = new Promise(function (resolve, reject) {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB tidak tersedia di browser ini.'));
+      return;
+    }
+    const req = indexedDB.open(LOCAL_DB_NAME, LOCAL_DB_VERSION);
+    req.onupgradeneeded = function () {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_ACTIVITIES)) {
+        const s = db.createObjectStore(STORE_ACTIVITIES, { keyPath: 'id' });
+        s.createIndex('tanggal', 'tanggal', { unique: false });
+        s.createIndex('userId', 'userId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORE_SETTINGS)) {
+        db.createObjectStore(STORE_SETTINGS, { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains(STORE_USERS)) {
+        const u = db.createObjectStore(STORE_USERS, { keyPath: 'id' });
+        u.createIndex('username', 'username', { unique: true });
+      }
+    };
+    req.onblocked = function () {
+      _idbPromise = null;
+      reject(new Error('Database lokal sedang dipakai tab lain. Muat ulang halaman.'));
+    };
+    req.onsuccess = function () {
+      const db = req.result;
+      db.onversionchange = function () {
+        db.close();
+        _idbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = function () {
+      _idbPromise = null;
+      reject(req.error || new Error('Gagal membuka database lokal.'));
+    };
+  });
+  return _idbPromise;
+}
+
+function sortActivitiesDesc(items) {
+  return (items || []).slice().sort(function (a, b) {
+    if (a.tanggal !== b.tanggal) return String(b.tanggal).localeCompare(String(a.tanggal));
+    if (a.waktuMulai !== b.waktuMulai) return String(a.waktuMulai).localeCompare(String(b.waktuMulai));
+    return String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+  });
+}
+
+function loadSavedSession(activeBackendMode) {
+  try {
+    const raw = localStorage.getItem(LS_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.user || !parsed.user.id || !parsed.token) return null;
+    if (parsed.backendMode !== activeBackendMode) return null;
+    return parsed;
+  } catch (e) {
+    return null;
+  }
+}
+
+function persistSession(session) {
+  if (!session) {
+    localStorage.removeItem(LS_SESSION_KEY);
+    return;
+  }
+  localStorage.setItem(LS_SESSION_KEY, JSON.stringify(session));
+}
+
+async function ensureLocalSeed() {
+  const db = await openLocalDb();
+  const users = await new Promise(function (resolve, reject) {
+    const tx = db.transaction(STORE_USERS, 'readonly');
+    const req = tx.objectStore(STORE_USERS).getAll();
+    req.onsuccess = function () { resolve(req.result || []); };
+    req.onerror = function () { reject(req.error); };
+  });
+  if (users.length === 0) {
+    const now = new Date().toISOString();
+    await new Promise(function (resolve, reject) {
+      const tx = db.transaction(STORE_USERS, 'readwrite');
+      tx.objectStore(STORE_USERS).put({
+        id: DEFAULT_SUPERADMIN_ID,
+        username: 'superadmin',
+        nama: 'Super Admin',
+        nip: '',
+        jabatan: 'Administrator Sistem',
+        unitKerja: '',
+        role: 'super_admin',
+        isActive: true,
+        passwordHash: DEFAULT_SUPERADMIN_PASSWORD_HASH,
+        createdAt: now,
+        updatedAt: now,
+      });
+      tx.oncomplete = function () { resolve(); };
+      tx.onerror = function () { reject(tx.error); };
+    });
+  }
+}
+
+async function getUserProfileLocal(userId) {
+  try {
+    const db = await openLocalDb();
+    const res = await new Promise(function (resolve, reject) {
+      const tx = db.transaction(STORE_SETTINGS, 'readonly');
+      const req = tx.objectStore(STORE_SETTINGS).get('profile:' + userId);
+      req.onsuccess = function () { resolve(req.result ? req.result.value : null); };
+      req.onerror = function () { reject(req.error); };
+    });
+    return Object.assign(createDefaultProfile(), res || {});
+  } catch (e) {
+    return createDefaultProfile();
+  }
+}
+
+async function saveUserProfileLocal(userId, profile) {
+  const db = await openLocalDb();
+  const merged = Object.assign(createDefaultProfile(), profile || {});
+  await new Promise(function (resolve, reject) {
+    const tx = db.transaction(STORE_SETTINGS, 'readwrite');
+    tx.objectStore(STORE_SETTINGS).put({ key: 'profile:' + userId, value: merged });
+    tx.oncomplete = function () { resolve(); };
+    tx.onerror = function () { reject(tx.error); };
+  });
+}
+
+async function getUserActivitiesLocal(userId) {
+  try {
+    const db = await openLocalDb();
+    const all = await new Promise(function (resolve, reject) {
+      const tx = db.transaction(STORE_ACTIVITIES, 'readonly');
+      const req = tx.objectStore(STORE_ACTIVITIES).getAll();
+      req.onsuccess = function () { resolve(req.result || []); };
+      req.onerror = function () { reject(req.error); };
+    });
+    return sortActivitiesDesc(
+      all.filter(function (a) {
+        return (a.userId || DEFAULT_SUPERADMIN_ID) === userId;
+      })
+    );
+  } catch (e) {
+    return [];
+  }
+}
+
+async function saveUserActivityLocal(userId, activity) {
+  const db = await openLocalDb();
+  const row = Object.assign({}, activity, { userId: userId });
+  await new Promise(function (resolve, reject) {
+    const tx = db.transaction(STORE_ACTIVITIES, 'readwrite');
+    tx.objectStore(STORE_ACTIVITIES).put(row);
+    tx.oncomplete = function () { resolve(); };
+    tx.onerror = function () { reject(tx.error); };
+  });
+}
+
+async function deleteUserActivityLocal(userId, activityId) {
+  const db = await openLocalDb();
+  await new Promise(function (resolve, reject) {
+    const tx = db.transaction(STORE_ACTIVITIES, 'readwrite');
+    tx.objectStore(STORE_ACTIVITIES).delete(activityId);
+    tx.oncomplete = function () { resolve(); };
+    tx.onerror = function () { reject(tx.error); };
+  });
+}
+
+async function replaceUserActivitiesLocal(userId, activities) {
+  const db = await openLocalDb();
+  const old = await getUserActivitiesLocal(userId);
+  await new Promise(function (resolve, reject) {
+    const tx = db.transaction(STORE_ACTIVITIES, 'readwrite');
+    const store = tx.objectStore(STORE_ACTIVITIES);
+    for (let i = 0; i < old.length; i++) store.delete(old[i].id);
+    for (let j = 0; j < activities.length; j++) {
+      store.put(Object.assign({}, activities[j], { userId: userId }));
+    }
+    tx.oncomplete = function () { resolve(); };
+    tx.onerror = function () { reject(tx.error); };
+  });
+}
+
+async function getCachedWorkspaceLocal(userId) {
+  const results = await Promise.all([
+    getUserProfileLocal(userId),
+    getUserActivitiesLocal(userId),
+  ]);
+  const prof = unpackProfileFromSheets(results[0]);
+  const acts = results[1];
+  const hasCache = Boolean(
+    acts.length > 0 || (prof.nama && prof.nama.trim()) || (prof.nip && prof.nip.trim())
+  );
+  return { profile: prof, activities: acts, hasCache: hasCache };
+}
+
+const RHK_STORAGE_PREFIX = '__RHK_JSON__:';
+
+function normalizeRhkList(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(function (item) {
+      return item && String(item.judul || '').trim();
+    })
+    .map(function (item) {
+      return {
+        id: String(item.id || 'RHK-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5)),
+        judul: String(item.judul || '').trim(),
+        indikator: String(item.indikator || '').trim(),
+        satuanDefault: String(item.satuanDefault || '').trim(),
+      };
+    });
+}
+
+function packProfileForSheets(profile) {
+  const b2 = String(profile.kopBaris2 || '').split('\n')[0].trim();
+  const b3 = String(profile.kopBaris3 || '').trim();
+  const rhkList = normalizeRhkList(profile.rhkList);
+  const packedRhk = rhkList.length > 0 ? RHK_STORAGE_PREFIX + JSON.stringify(rhkList) : '';
+  return Object.assign({}, profile, {
+    kopBaris2: b3 ? b2 + '\n' + b3 : b2,
+    kopBaris3: b3,
+    pangkatAtasan: packedRhk,
+    rhkList: rhkList,
+  });
+}
+
+function unpackProfileFromSheets(raw) {
+  const p = Object.assign(createDefaultProfile(), raw || {});
+  const rawB2 = String(p.kopBaris2 || '');
+  const rawB3 = String(p.kopBaris3 || '').trim();
+  if (rawB2.indexOf('\n') !== -1) {
+    const parts = rawB2.split('\n');
+    p.kopBaris2 = String(parts[0] || '').trim();
+    p.kopBaris3 = rawB3 || parts.slice(1).join(' ').trim();
+  } else {
+    p.kopBaris3 = rawB3;
+  }
+
+  let list = normalizeRhkList(p.rhkList);
+  const rawPangkatAtasan = String(p.pangkatAtasan || '');
+  if (rawPangkatAtasan.indexOf(RHK_STORAGE_PREFIX) === 0) {
+    try {
+      const parsed = JSON.parse(rawPangkatAtasan.slice(RHK_STORAGE_PREFIX.length));
+      if (list.length === 0) {
+        list = normalizeRhkList(parsed);
+      }
+    } catch (e) {
+      // ignore malformed json
+    }
+    p.pangkatAtasan = '';
+  }
+  p.rhkList = list;
+  return p;
+}
+
+function formatActivityForSheets(activity) {
+  const s = normalizeTimeHm(activity.waktuMulai);
+  const e = normalizeTimeHm(activity.waktuSelesai);
+  return Object.assign({}, activity, {
+    waktuMulai: s ? "'" + s : '',
+    waktuSelesai: e ? "'" + e : '',
+  });
+}
+
+// Unified API Wrappers
+async function loginApi(username, password, backendMode) {
+  const pwdHash = await sha256Hex(String(password || '').trim());
+  if (backendMode === 'sheets') {
+    const res = await runApi('doLogin', [String(username || '').trim(), pwdHash]);
+    if (!res || !res.success || !res.user || !res.token) {
+      return { success: false, message: (res && res.message) || 'Username atau password salah.' };
+    }
+    const session = {
+      user: res.user,
+      token: res.token,
+      loggedInAt: new Date().toISOString(),
+      backendMode: 'sheets',
+    };
+    persistSession(session);
+    return { success: true, session: session };
+  }
+
+  await ensureLocalSeed();
+  const db = await openLocalDb();
+  const uname = String(username || '').trim().toLowerCase();
+  const users = await new Promise(function (resolve, reject) {
+    const tx = db.transaction(STORE_USERS, 'readonly');
+    const req = tx.objectStore(STORE_USERS).getAll();
+    req.onsuccess = function () { resolve(req.result || []); };
+    req.onerror = function () { reject(req.error); };
+  });
+  const found = users.find(function (u) {
+    return String(u.username || '').trim().toLowerCase() === uname;
+  });
+  if (!found) return { success: false, message: 'Username tidak ditemukan.' };
+  if (!found.isActive) return { success: false, message: 'Akun dinonaktifkan. Hubungi Super Admin.' };
+  if (found.passwordHash !== pwdHash) return { success: false, message: 'Password salah.' };
+
+  const publicUser = Object.assign({}, found);
+  delete publicUser.passwordHash;
+  const session = {
+    user: publicUser,
+    token: 'local.' + publicUser.id + '.' + Date.now(),
+    loggedInAt: new Date().toISOString(),
+    backendMode: 'local',
+  };
+  persistSession(session);
+  return { success: true, session: session };
+}
+
+async function fetchUserWorkspaceApi(session, targetUserId) {
+  if (session.backendMode === 'sheets') {
+    const res = await runApi('getUserWorkspace', [targetUserId, session.user.id, session.token]);
+    if (!res || !res.success || !res.profile) {
+      throw new Error((res && res.message) || 'Gagal memuat data laporan.');
+    }
+    const cleanProfile = unpackProfileFromSheets(res.profile);
+    const acts = sortActivitiesDesc(
+      (res.activities || []).map(function (a) {
+        return Object.assign({}, a, {
+          waktuMulai: normalizeTimeHm(a.waktuMulai),
+          waktuSelesai: normalizeTimeHm(a.waktuSelesai),
+        });
+      })
+    );
+    void Promise.all([
+      saveUserProfileLocal(targetUserId, cleanProfile),
+      replaceUserActivitiesLocal(targetUserId, acts),
+    ]).catch(function () {});
+    return { profile: cleanProfile, activities: acts };
+  }
+
+  const results = await Promise.all([
+    getUserProfileLocal(targetUserId),
+    getUserActivitiesLocal(targetUserId),
+  ]);
+  return { profile: unpackProfileFromSheets(results[0]), activities: results[1] };
+}
+
+async function saveProfileApi(session, targetUserId, profile) {
+  const cleanLocal = unpackProfileFromSheets(profile);
+  if (session.backendMode === 'sheets') {
+    const res = await runApi('saveProfile', [
+      targetUserId,
+      packProfileForSheets(cleanLocal),
+      session.user.id,
+      session.token,
+    ]);
+    if (!res || !res.success) throw new Error((res && res.message) || 'Gagal menyimpan profil.');
+  }
+  await saveUserProfileLocal(targetUserId, cleanLocal);
+}
+
+async function saveActivityApi(session, targetUserId, activity) {
+  if (session.backendMode === 'sheets') {
+    const res = await runApi('saveActivity', [
+      targetUserId,
+      formatActivityForSheets(activity),
+      session.user.id,
+      session.token,
+    ]);
+    if (!res || !res.success) throw new Error((res && res.message) || 'Gagal menyimpan kegiatan.');
+  }
+  await saveUserActivityLocal(targetUserId, activity);
+}
+
+async function deleteActivityApi(session, targetUserId, activityId) {
+  if (session.backendMode === 'sheets') {
+    const res = await runApi('deleteActivity', [targetUserId, activityId, session.user.id, session.token]);
+    if (!res || !res.success) throw new Error((res && res.message) || 'Gagal menghapus kegiatan.');
+  }
+  await deleteUserActivityLocal(targetUserId, activityId);
+}
+
+async function replaceActivitiesApi(session, targetUserId, activities) {
+  if (session.backendMode === 'sheets') {
+    const formatted = (activities || []).map(formatActivityForSheets);
+    const res = await runApi('replaceUserActivities', [
+      targetUserId,
+      formatted,
+      session.user.id,
+      session.token,
+    ]);
+    if (!res || !res.success) throw new Error((res && res.message) || 'Gagal menyimpan daftar kegiatan.');
+  }
+  await replaceUserActivitiesLocal(targetUserId, activities || []);
+}
+
+async function changeOwnPasswordApi(session, oldPwd, newPwd) {
+  const oldHash = await sha256Hex(String(oldPwd || '').trim());
+  const newHash = await sha256Hex(String(newPwd || '').trim());
+  if (session.backendMode === 'sheets') {
+    return runApi('changeOwnPassword', [session.user.id, oldHash, newHash, session.token]);
+  }
+  const db = await openLocalDb();
+  const user = await new Promise(function (resolve, reject) {
+    const tx = db.transaction(STORE_USERS, 'readonly');
+    const req = tx.objectStore(STORE_USERS).get(session.user.id);
+    req.onsuccess = function () { resolve(req.result); };
+    req.onerror = function () { reject(req.error); };
+  });
+  if (!user) return { success: false, message: 'Pengguna tidak ditemukan.' };
+  if (user.passwordHash !== oldHash) return { success: false, message: 'Password lama tidak sesuai.' };
+  user.passwordHash = newHash;
+  user.updatedAt = new Date().toISOString();
+  await new Promise(function (resolve, reject) {
+    const tx = db.transaction(STORE_USERS, 'readwrite');
+    tx.objectStore(STORE_USERS).put(user);
+    tx.oncomplete = function () { resolve(); };
+    tx.onerror = function () { reject(tx.error); };
+  });
+  return { success: true, message: 'Password berhasil diperbarui.' };
+}
+
+async function listUsersApi(session) {
+  if (session.backendMode === 'sheets') {
+    const res = await runApi('listUsers', [session.user.id, session.token]);
+    if (!res || !res.success) throw new Error((res && res.message) || 'Gagal memuat pengguna.');
+    return res.users || [];
+  }
+  await ensureLocalSeed();
+  const db = await openLocalDb();
+  const results = await Promise.all([
+    new Promise(function (resolve, reject) {
+      const tx = db.transaction(STORE_USERS, 'readonly');
+      const req = tx.objectStore(STORE_USERS).getAll();
+      req.onsuccess = function () { resolve(req.result || []); };
+      req.onerror = function () { reject(req.error); };
+    }),
+    new Promise(function (resolve, reject) {
+      const tx = db.transaction(STORE_ACTIVITIES, 'readonly');
+      const req = tx.objectStore(STORE_ACTIVITIES).getAll();
+      req.onsuccess = function () { resolve(req.result || []); };
+      req.onerror = function () { reject(req.error); };
+    }),
+  ]);
+  const actCounts = {};
+  const photoCounts = {};
+  results[1].forEach(function (a) {
+    const uid = a.userId || DEFAULT_SUPERADMIN_ID;
+    actCounts[uid] = (actCounts[uid] || 0) + 1;
+    photoCounts[uid] = (photoCounts[uid] || 0) + ((a.photos && a.photos.length) || 0);
+  });
+  return results[0].map(function (u) {
+    const pub = Object.assign({}, u);
+    delete pub.passwordHash;
+    pub.activityCount = actCounts[u.id] || 0;
+    pub.photoCount = photoCounts[u.id] || 0;
+    return pub;
+  });
+}
+
+async function saveUserApi(session, userInput, rawPassword, copyKopFromAdmin) {
+  const pwdHash = rawPassword && rawPassword.trim() ? await sha256Hex(rawPassword.trim()) : '';
+  if (session.backendMode === 'sheets') {
+    return runApi('saveUser', [
+      userInput,
+      pwdHash,
+      Boolean(copyKopFromAdmin),
+      session.user.id,
+      session.token,
+    ]);
+  }
+  await ensureLocalSeed();
+  const db = await openLocalDb();
+  const uname = String(userInput.username || '').trim().toLowerCase();
+  const users = await new Promise(function (resolve, reject) {
+    const tx = db.transaction(STORE_USERS, 'readonly');
+    const req = tx.objectStore(STORE_USERS).getAll();
+    req.onsuccess = function () { resolve(req.result || []); };
+    req.onerror = function () { reject(req.error); };
+  });
+  const existing = userInput.id ? users.find(function (u) { return u.id === userInput.id; }) : null;
+  const dup = users.find(function (u) {
+    return u.username.toLowerCase() === uname && (!existing || u.id !== existing.id);
+  });
+  if (dup) return { success: false, message: 'Username "' + uname + '" sudah dipakai.' };
+  const now = new Date().toISOString();
+  const id = existing ? existing.id : 'USR-' + Date.now();
+  const record = {
+    id: id,
+    username: uname,
+    nama: String(userInput.nama || '').trim(),
+    nip: String(userInput.nip || '').trim(),
+    jabatan: String(userInput.jabatan || '').trim(),
+    unitKerja: String(userInput.unitKerja || '').trim(),
+    role: userInput.role === 'super_admin' ? 'super_admin' : 'user',
+    isActive: userInput.isActive !== false,
+    passwordHash: pwdHash || (existing ? existing.passwordHash : DEFAULT_SUPERADMIN_PASSWORD_HASH),
+    createdAt: existing ? existing.createdAt : now,
+    updatedAt: now,
+  };
+  await new Promise(function (resolve, reject) {
+    const tx = db.transaction(STORE_USERS, 'readwrite');
+    tx.objectStore(STORE_USERS).put(record);
+    tx.oncomplete = function () { resolve(); };
+    tx.onerror = function () { reject(tx.error); };
+  });
+  if (!existing) {
+    await saveUserProfileLocal(id, Object.assign(createDefaultProfile(), {
+      nama: record.nama,
+      nip: record.nip,
+      jabatan: record.jabatan,
+      unitKerja: record.unitKerja,
+    }));
+  }
+  return { success: true, userId: id, message: existing ? 'Data pengguna diperbarui.' : 'Pengguna baru berhasil dibuat.' };
+}
+
+async function deleteUserApi(session, targetUserId) {
+  if (session.backendMode === 'sheets') {
+    return runApi('deleteUser', [targetUserId, session.user.id, session.token]);
+  }
+  if (targetUserId === session.user.id) {
+    return { success: false, message: 'Tidak dapat menghapus akun sendiri.' };
+  }
+  const db = await openLocalDb();
+  const acts = await getUserActivitiesLocal(targetUserId);
+  await new Promise(function (resolve, reject) {
+    const tx = db.transaction([STORE_USERS, STORE_SETTINGS, STORE_ACTIVITIES], 'readwrite');
+    tx.objectStore(STORE_USERS).delete(targetUserId);
+    tx.objectStore(STORE_SETTINGS).delete('profile:' + targetUserId);
+    const s = tx.objectStore(STORE_ACTIVITIES);
+    acts.forEach(function (a) { s.delete(a.id); });
+    tx.oncomplete = function () { resolve(); };
+    tx.onerror = function () { reject(tx.error); };
+  });
+  return { success: true, message: 'Pengguna berhasil dihapus.' };
+}
+
+// ============================================================================
+// GETTERS REAKTIF ALPINE.JS — E-KINERJA HARIAN
+// (Wajib digabungkan lewat Object.getOwnPropertyDescriptors di app.js)
+// ============================================================================
+
+const ekinerjaGetters = {
+  get isAuthenticated() {
+    return Boolean(this.session && this.session.user && this.session.user.id);
+  },
+
+  get isSuperAdmin() {
+    return Boolean(this.sessionUser && this.sessionUser.role === 'super_admin');
+  },
+
+  get isInspectingOtherUser() {
+    return Boolean(
+      this.sessionUser &&
+        this.workspaceOwner &&
+        this.workspaceOwner.id &&
+        this.workspaceOwner.id !== this.sessionUser.id
+    );
+  },
+
+  get isProfileIncomplete() {
+    return !((this.profile && this.profile.nama && this.profile.nama.trim()) && (this.profile && this.profile.nip && this.profile.nip.trim()));
+  },
+
+  get rhkList() {
+    return (this.profile && Array.isArray(this.profile.rhkList)) ? this.profile.rhkList : [];
+  },
+
+  get rhkUsageCounts() {
+    const counts = {};
+    (this.activities || []).forEach(function (a) {
+      const key = String(a.rhk || '').trim().toLowerCase();
+      if (key) counts[key] = (counts[key] || 0) + 1;
+    });
+    return counts;
+  },
+
+  get unregisteredPastRhks() {
+    const existing = {};
+    this.rhkList.forEach(function (r) {
+      existing[String(r.judul || '').trim().toLowerCase()] = true;
+    });
+    const found = [];
+    const seen = {};
+    (this.activities || []).forEach(function (a) {
+      const text = String(a.rhk || '').trim();
+      const key = text.toLowerCase();
+      if (text && !existing[key] && !seen[key]) {
+        seen[key] = true;
+        found.push(text);
+      }
+    });
+    return found;
+  },
+
+  get rhkDropdownOptions() {
+    const seen = {};
+    const options = [];
+    this.rhkList.forEach(function (r) {
+      const judul = String(r.judul || '').trim();
+      const key = judul.toLowerCase();
+      if (judul && !seen[key]) {
+        seen[key] = true;
+        options.push({
+          judul: judul,
+          satuanDefault: r.satuanDefault || '',
+          fromMaster: true,
+        });
+      }
+    });
+    // Include previously used RHKs so existing entries stay selectable
+    (this.activities || []).forEach(function (a) {
+      const judul = String(a.rhk || '').trim();
+      const key = judul.toLowerCase();
+      if (judul && !seen[key]) {
+        seen[key] = true;
+        options.push({
+          judul: judul,
+          satuanDefault: '',
+          fromMaster: false,
+        });
+      }
+    });
+    return options;
+  },
+
+  get rhkSuggestions() {
+    return this.rhkDropdownOptions.map(function (o) {
+      return o.judul;
+    });
+  },
+
+  get filteredActivities() {
+    const q = String((this.dailyFilter && this.dailyFilter.search) || '').trim().toLowerCase();
+    const showAll = Boolean(this.dailyFilter && this.dailyFilter.showAllMonths);
+    const month = String((this.dailyFilter && this.dailyFilter.month) || '');
+
+    return (this.activities || []).filter(function (item) {
+      if (!showAll && month && String(item.tanggal || '').indexOf(month) !== 0) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        String(item.uraian || '').toLowerCase().indexOf(q) !== -1 ||
+        String(item.output || '').toLowerCase().indexOf(q) !== -1 ||
+        String(item.rhk || '').toLowerCase().indexOf(q) !== -1 ||
+        String(item.keterangan || '').toLowerCase().indexOf(q) !== -1
+      );
+    });
+  },
+
+  get groupedActivities() {
+    const groups = {};
+    this.filteredActivities.forEach(function (item) {
+      const tgl = item.tanggal || '';
+      if (!groups[tgl]) groups[tgl] = [];
+      groups[tgl].push(item);
+    });
+
+    return Object.keys(groups)
+      .sort(function (a, b) {
+        return b.localeCompare(a);
+      })
+      .map(function (tgl) {
+        const items = groups[tgl].slice().sort(function (a, b) {
+          return String(a.waktuMulai || '').localeCompare(String(b.waktuMulai || ''));
+        });
+        let totalMinutes = 0;
+        let totalPhotos = 0;
+        items.forEach(function (it) {
+          totalMinutes += hitungDurasiMenit(it.waktuMulai, it.waktuSelesai);
+          totalPhotos += (it.photos && it.photos.length) || 0;
+        });
+        return {
+          tanggal: tgl,
+          items: items,
+          totalMinutes: totalMinutes,
+          totalPhotos: totalPhotos,
+        };
+      });
+  },
+
+  get dailyStats() {
+    const list = this.filteredActivities;
+    let totalFoto = 0;
+    let totalMenit = 0;
+    list.forEach(function (a) {
+      totalFoto += (a.photos && a.photos.length) || 0;
+      totalMenit += hitungDurasiMenit(a.waktuMulai, a.waktuSelesai);
+    });
+    return {
+      totalKegiatan: list.length,
+      totalHari: this.groupedActivities.length,
+      totalFoto: totalFoto,
+      totalMenit: totalMenit,
+    };
+  },
+
+  get totalAllPhotos() {
+    return (this.activities || []).reduce(function (sum, a) {
+      return sum + ((a.photos && a.photos.length) || 0);
+    }, 0);
+  },
+
+  get activityFormDurasi() {
+    return hitungDurasiMenit(
+      this.activityModal.form.waktuMulai,
+      this.activityModal.form.waktuSelesai
+    );
+  },
+
+  get filteredReport() {
+    return computeFilteredReport(this.activities, this.exportSelection);
+  },
+
+  get flatReportPhotos() {
+    if (!this.profile || !this.profile.tampilkanLampiranFoto) return [];
+    const list = [];
+    this.filteredReport.activities.forEach(function (act, idx) {
+      (act.photos || []).forEach(function (p) {
+        list.push({
+          activityIndex: idx + 1,
+          tanggal: act.tanggal,
+          uraian: act.uraian,
+          id: p.id,
+          dataUrl: p.dataUrl,
+          caption: p.caption,
+        });
+      });
+    });
+    return list;
+  },
+
+  get hasKopContent() {
+    const p = this.profile || {};
+    return (
+      Boolean(p.tampilkanKop) &&
+      Boolean(
+        p.logoDataUrl ||
+          (p.kopBaris1 && p.kopBaris1.trim()) ||
+          (p.kopBaris2 && p.kopBaris2.trim()) ||
+          (p.kopBaris3 && p.kopBaris3.trim()) ||
+          (p.kopAlamat && p.kopAlamat.trim())
+      )
+    );
+  },
+
+  get pdfDocumentTitle() {
+    const p = this.profile || {};
+    const raw = this.filteredReport.isMultiDay
+      ? p.judulLaporanRekap || 'REKAPITULASI LAPORAN KINERJA HARIAN'
+      : p.judulLaporanHarian || 'LAPORAN KINERJA HARIAN';
+    return String(raw).toUpperCase();
+  },
+
+  get pdfSummaryLine() {
+    const r = this.filteredReport;
+    const parts = ['Total Kegiatan: ' + r.activities.length];
+    if (r.isMultiDay) parts.push('Hari Kerja Tercatat: ' + r.uniqueDatesCount + ' hari');
+    if (r.totalMinutes > 0) parts.push('Total Durasi: ' + formatDurasi(r.totalMinutes));
+    if (this.profile.tampilkanLampiranFoto && r.totalPhotos > 0) {
+      parts.push('Lampiran Foto: ' + r.totalPhotos + ' dokumentasi');
+    }
+    return parts.join('   |   ');
+  },
+
+  get pdfTempatTanggal() {
+    const tgl = formatTanggalIndo(this.exportSelection.tanggalTandaTangan);
+    const kota = (this.profile && this.profile.kota && this.profile.kota.trim()) || '';
+    return kota ? kota + ', ' + tgl : tgl;
+  },
+
+  get filteredUsersList() {
+    const q = String(this.userSearchQuery || '').trim().toLowerCase();
+    if (!q) return this.usersList || [];
+    return (this.usersList || []).filter(function (u) {
+      return (
+        String(u.nama || '').toLowerCase().indexOf(q) !== -1 ||
+        String(u.username || '').toLowerCase().indexOf(q) !== -1 ||
+        String(u.nip || '').toLowerCase().indexOf(q) !== -1 ||
+        String(u.jabatan || '').toLowerCase().indexOf(q) !== -1 ||
+        String(u.unitKerja || '').toLowerCase().indexOf(q) !== -1
+      );
+    });
+  },
+
+  get adminUserStats() {
+    const list = this.usersList || [];
+    return {
+      totalUsers: list.length,
+      activeUsers: list.filter(function (u) { return u.isActive; }).length,
+      totalActivities: list.reduce(function (s, u) { return s + (u.activityCount || 0); }, 0),
+      totalPhotos: list.reduce(function (s, u) { return s + (u.photoCount || 0); }, 0),
+    };
+  },
+
+  // Picker Getters
+  get pickerYearOptions() {
+    const y = Number(this.picker.viewYear) || new Date().getFullYear();
+    return Array.from({ length: 11 }, function (_, i) {
+      return y - 5 + i;
+    });
+  },
+
+  get pickerCalendarCells() {
+    const y = Number(this.picker.viewYear) || new Date().getFullYear();
+    const m = Number(this.picker.viewMonth) || 0;
+    const firstWeekday = new Date(y, m, 1).getDay();
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    const todayIso = getTodayIso();
+
+    const cells = [];
+    for (let i = 0; i < firstWeekday; i++) cells.push(null);
+    for (let day = 1; day <= daysInMonth; day++) {
+      const iso = y + '-' + pad2(m + 1) + '-' + pad2(day);
+      cells.push({ day: day, iso: iso, isToday: iso === todayIso });
+    }
+    return cells;
+  },
+
+  get pickerCurrentHour() {
+    const parts = String(this.picker.value || '08:00').split(':');
+    return PICKER_HOURS_LIST.indexOf(parts[0]) !== -1 ? parts[0] : '08';
+  },
+
+  get pickerCurrentMinute() {
+    const parts = String(this.picker.value || '08:00').split(':');
+    return parts[1] && /^\d{2}$/.test(parts[1]) ? parts[1] : '00';
+  },
+};
+
+// ============================================================================
+// ACTIONS: KEGIATAN HARIAN & LAMPIRAN FOTO
+// ============================================================================
+
+const activityActions = {
+  openAddActivityModal(defaultDate) {
+    this.activityModal.isEdit = false;
+    this.activityModal.customRhkMode = false;
+    this.activityModal.error = '';
+    this.activityModal.form = {
+      id: '',
+      tanggal: defaultDate || getTodayIso(),
+      waktuMulai: '08:00',
+      waktuSelesai: '10:00',
+      rhk: '',
+      uraian: '',
+      output: '',
+      kuantitas: 1,
+      satuan: 'Dokumen',
+      keterangan: '',
+      photos: [],
+      createdAt: '',
+    };
+    this.activityModal.open = true;
+  },
+
+  openEditActivityModal(item) {
+    this.activityModal.isEdit = true;
+    const itemRhk = String(item.rhk || '').trim();
+    const inDropdown = this.rhkDropdownOptions.some(function (o) {
+      return o.judul === itemRhk;
+    });
+    this.activityModal.customRhkMode = Boolean(itemRhk && !inDropdown);
+    this.activityModal.error = '';
+    this.activityModal.form = {
+      id: item.id,
+      tanggal: item.tanggal || getTodayIso(),
+      waktuMulai: normalizeTimeHm(item.waktuMulai) || '08:00',
+      waktuSelesai: normalizeTimeHm(item.waktuSelesai) || '10:00',
+      rhk: itemRhk,
+      uraian: item.uraian || '',
+      output: item.output || '',
+      kuantitas: item.kuantitas || 1,
+      satuan: item.satuan || 'Dokumen',
+      keterangan: item.keterangan || '',
+      photos: (item.photos || []).map(function (p) {
+        return Object.assign({}, p);
+      }),
+      createdAt: item.createdAt || '',
+    };
+    this.activityModal.open = true;
+  },
+
+  onActivityRhkSelectChange(val) {
+    if (val === '__CUSTOM__') {
+      this.activityModal.customRhkMode = true;
+      this.activityModal.form.rhk = '';
+      return;
+    }
+    this.activityModal.customRhkMode = false;
+    this.activityModal.form.rhk = val;
+    const matched = this.rhkList.find(function (r) {
+      return r.judul === val;
+    });
+    if (matched && matched.satuanDefault && (!this.activityModal.isEdit || this.activityModal.form.satuan === 'Dokumen')) {
+      this.activityModal.form.satuan = matched.satuanDefault;
+    }
+  },
+
+  closeActivityModal() {
+    this.closePicker();
+    this.activityModal.open = false;
+  },
+
+  duplicateActivity(item) {
+    this.activityModal.isEdit = false;
+    this.activityModal.error = '';
+    this.activityModal.form = {
+      id: '',
+      tanggal: getTodayIso(),
+      waktuMulai: normalizeTimeHm(item.waktuMulai) || '08:00',
+      waktuSelesai: normalizeTimeHm(item.waktuSelesai) || '10:00',
+      rhk: item.rhk || '',
+      uraian: item.uraian || '',
+      output: item.output || '',
+      kuantitas: item.kuantitas || 1,
+      satuan: item.satuan || 'Dokumen',
+      keterangan: item.keterangan || '',
+      photos: [],
+      createdAt: '',
+    };
+    this.activityModal.open = true;
+    this.showToast('Kegiatan disalin ke tanggal hari ini. Silakan sesuaikan lalu simpan.');
+  },
+
+  async handleActivityPhotoFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+
+    this.activityModal.isUploadingPhoto = true;
+    this.activityModal.error = '';
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const compressed = await compressPhotoFile(files[i]);
+        this.activityModal.form.photos.push(compressed);
+      }
+    } catch (err) {
+      this.activityModal.error = err && err.message ? err.message : 'Gagal memproses foto.';
+    } finally {
+      this.activityModal.isUploadingPhoto = false;
+    }
+  },
+
+  removeActivityPhoto(photoId) {
+    this.activityModal.form.photos = this.activityModal.form.photos.filter(function (p) {
+      return p.id !== photoId;
+    });
+  },
+
+  async submitActivityForm() {
+    this.activityModal.error = '';
+    const f = this.activityModal.form;
+    if (!f.tanggal) {
+      this.activityModal.error = 'Tanggal kegiatan wajib dipilih.';
+      return;
+    }
+    if (!String(f.uraian || '').trim()) {
+      this.activityModal.error = 'Uraian kegiatan wajib diisi.';
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const uid = this.workspaceOwner.id;
+    const payload = {
+      id: f.id || 'KEG-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+      userId: uid,
+      tanggal: f.tanggal,
+      waktuMulai: normalizeTimeHm(f.waktuMulai),
+      waktuSelesai: normalizeTimeHm(f.waktuSelesai),
+      rhk: String(f.rhk || '').trim(),
+      uraian: String(f.uraian || '').trim(),
+      output: String(f.output || '').trim(),
+      kuantitas: Math.max(1, Number(f.kuantitas) || 1),
+      satuan: String(f.satuan || 'Kegiatan').trim() || 'Kegiatan',
+      keterangan: String(f.keterangan || '').trim(),
+      photos: (f.photos || []).map(function (p) {
+        return Object.assign({}, p);
+      }),
+      createdAt: f.createdAt || nowIso,
+      updatedAt: nowIso,
+    };
+
+    this.activityModal.isSaving = true;
+    try {
+      await saveActivityApi(this.session, uid, payload);
+      // Optimistic local state update + silent sync
+      const idx = this.activities.findIndex(function (a) {
+        return a.id === payload.id;
+      });
+      if (idx >= 0) {
+        this.activities.splice(idx, 1, payload);
+      } else {
+        this.activities.unshift(payload);
+      }
+      this.activities = sortActivitiesDesc(this.activities);
+      this.closeActivityModal();
+      this.showToast('Kegiatan harian berhasil disimpan.');
+      void this.refreshWorkspace(true);
+    } catch (err) {
+      this.activityModal.error = err && err.message ? err.message : 'Gagal menyimpan kegiatan.';
+    } finally {
+      this.activityModal.isSaving = false;
+    }
+  },
+
+  async deleteActivityById(activityId) {
+    try {
+      const uid = this.workspaceOwner.id;
+      await deleteActivityApi(this.session, uid, activityId);
+      this.activities = this.activities.filter(function (a) {
+        return a.id !== activityId;
+      });
+      this.confirmDeleteActivityId = null;
+      this.showToast('Kegiatan berhasil dihapus.');
+    } catch (err) {
+      this.showToast(err && err.message ? err.message : 'Gagal menghapus kegiatan.', 'error');
+    }
+  },
+
+  quickExportDate(dateIso) {
+    this.exportSelection.mode = 'single-day';
+    this.exportSelection.singleDate = dateIso;
+    this.exportSelection.tanggalTandaTangan = dateIso;
+    this.lastExportResult = null;
+    this.exportError = '';
+    this.switchTab('pdf');
+  },
+
+  quickExportActivity(item) {
+    if (!item || !item.id) return;
+    this.exportSelection.mode = 'single-activity';
+    this.exportSelection.activityId = item.id;
+    this.exportSelection.singleDate = item.tanggal || getTodayIso();
+    this.exportSelection.tanggalTandaTangan = item.tanggal || getTodayIso();
+    this.lastExportResult = null;
+    this.exportError = '';
+    this.switchTab('pdf');
+  },
+
+  selectSingleActivityMode() {
+    this.exportSelection.mode = 'single-activity';
+    this.lastExportResult = null;
+    this.exportError = '';
+    const exists = (this.activities || []).some(
+      (a) => a.id === this.exportSelection.activityId
+    );
+    if (!exists && this.activities && this.activities.length > 0) {
+      const first = this.activities[0];
+      this.exportSelection.activityId = first.id;
+      this.exportSelection.tanggalTandaTangan = first.tanggal || getTodayIso();
+    }
+  },
+
+  onSingleActivitySelectChange() {
+    this.lastExportResult = null;
+    this.exportError = '';
+    const found = (this.activities || []).find(
+      (a) => a.id === this.exportSelection.activityId
+    );
+    if (found && found.tanggal) {
+      this.exportSelection.tanggalTandaTangan = found.tanggal;
+    }
+  },
+
+  openLightbox(photo) {
+    this.lightboxPhoto = photo;
+  },
+};
+
+// ============================================================================
+// ACTIONS: AUTENTIKASI, GANTI PASSWORD & SUPERVISI WORKSPACE
+// ============================================================================
+
+const authActions = {
+  async submitLogin() {
+    this.loginError = '';
+    const uname = String(this.loginForm.username || '').trim();
+    const pwd = String(this.loginForm.password || '').trim();
+    if (!uname || !pwd) {
+      this.loginError = 'Masukkan username dan password Anda.';
+      return;
+    }
+
+    this.loginLoading = true;
+    try {
+      const res = await loginApi(uname, pwd, this.backendMode);
+      if (!res || !res.success || !res.session) {
+        this.loginError = (res && res.message) || 'Username atau password salah.';
+        return;
+      }
+      this.session = res.session;
+      this.sessionUser = res.session.user;
+      this.workspaceOwner = res.session.user;
+      this.loginForm.password = '';
+      this.switchTab('daily');
+      this.showToast('Selamat datang, ' + res.session.user.nama + '!');
+      await this.loadWorkspaceWithCache();
+    } catch (err) {
+      this.loginError = err && err.message ? err.message : 'Gagal login.';
+    } finally {
+      this.loginLoading = false;
+    }
+  },
+
+  logout() {
+    persistSession(null);
+    this.session = null;
+    this.sessionUser = {};
+    this.workspaceOwner = {};
+    this.activities = [];
+    this.profile = createDefaultProfile();
+    this.profileForm = createDefaultProfile();
+    this.usersList = [];
+    this.activeTab = 'daily';
+    this.closePicker();
+    this.replaceUrlIfSafe('/login');
+  },
+
+  async submitPasswordChange() {
+    const oldP = String(this.passwordForm.oldPassword || '').trim();
+    const newP = String(this.passwordForm.newPassword || '').trim();
+    const confP = String(this.passwordForm.confirmPassword || '').trim();
+
+    if (newP.length < 4) {
+      this.showToast('Password baru minimal 4 karakter.', 'error');
+      return;
+    }
+    if (newP !== confP) {
+      this.showToast('Konfirmasi password baru tidak cocok.', 'error');
+      return;
+    }
+
+    this.isChangingPassword = true;
+    try {
+      const res = await changeOwnPasswordApi(this.session, oldP, newP);
+      if (!res || !res.success) {
+        this.showToast((res && res.message) || 'Gagal mengganti password.', 'error');
+        return;
+      }
+      this.passwordForm.oldPassword = '';
+      this.passwordForm.newPassword = '';
+      this.passwordForm.confirmPassword = '';
+      this.showToast(res.message || 'Password berhasil diperbarui.');
+    } catch (err) {
+      this.showToast(err && err.message ? err.message : 'Gagal mengganti password.', 'error');
+    } finally {
+      this.isChangingPassword = false;
+    }
+  },
+
+  async inspectUserWorkspace(targetUser) {
+    if (!targetUser || !targetUser.id) return;
+    this.workspaceOwner = targetUser;
+    this.switchTab('daily');
+    this.showToast(
+      targetUser.id === this.sessionUser.id
+        ? 'Kembali ke ruang dokumen Anda sendiri.'
+        : 'Membuka ruang dokumen milik ' + targetUser.nama + ' (@' + targetUser.username + ').'
+    );
+    await this.loadWorkspaceWithCache();
+  },
+};
+
+// ============================================================================
+// ACTIONS: PROFIL, KOP SURAT, EXPORT PDF & BACKUP JSON
+// ============================================================================
+
+const profilePdfActions = {
+  async uploadProfileAsset(event, fieldName) {
+    const file = event && event.target && event.target.files ? event.target.files[0] : null;
+    if (!file) return;
+    try {
+      const dataUrl = await compressBrandAsset(file);
+      this.profileForm[fieldName] = dataUrl;
+      this.showToast('Gambar berhasil diunggah. Klik "Simpan Profil" untuk menyimpan.');
+    } catch (err) {
+      this.showToast(err && err.message ? err.message : 'Gagal memproses gambar.', 'error');
+    } finally {
+      if (event && event.target) event.target.value = '';
+    }
+  },
+
+  async submitProfile() {
+    this.isSavingProfile = true;
+    try {
+      const next = Object.assign(createDefaultProfile(), this.profileForm, {
+        rhkList: this.rhkList,
+      });
+      await saveProfileApi(this.session, this.workspaceOwner.id, next);
+      this.profile = Object.assign(createDefaultProfile(), next);
+      this.profileForm = Object.assign(createDefaultProfile(), next);
+      this.showToast('Profil pegawai & pengaturan PDF tersimpan.');
+    } catch (err) {
+      this.showToast(err && err.message ? err.message : 'Gagal menyimpan profil.', 'error');
+    } finally {
+      this.isSavingProfile = false;
+    }
+  },
+
+  // --- Master RHK Actions ---
+  async _persistRhkList(nextList, successMsg) {
+    this.isSavingRhk = true;
+    try {
+      const nextProfile = Object.assign(createDefaultProfile(), this.profile, {
+        rhkList: nextList,
+      });
+      await saveProfileApi(this.session, this.workspaceOwner.id, nextProfile);
+      this.profile = Object.assign(createDefaultProfile(), nextProfile);
+      this.profileForm = Object.assign(createDefaultProfile(), nextProfile);
+      if (successMsg) this.showToast(successMsg);
+    } catch (err) {
+      this.showToast(err && err.message ? err.message : 'Gagal menyimpan daftar RHK.', 'error');
+    } finally {
+      this.isSavingRhk = false;
+    }
+  },
+
+  async submitRhkForm() {
+    const judul = String(this.rhkForm.judul || '').trim();
+    if (!judul) {
+      this.showToast('Nama / uraian RHK wajib diisi.', 'error');
+      return;
+    }
+    const indikator = String(this.rhkForm.indikator || '').trim();
+    const satuanDefault = String(this.rhkForm.satuanDefault || '').trim();
+
+    const current = this.rhkList.slice();
+    const editId = this.rhkForm.id;
+    const dup = current.find(function (r) {
+      return r.judul.toLowerCase() === judul.toLowerCase() && r.id !== editId;
+    });
+    if (dup) {
+      this.showToast('RHK dengan nama tersebut sudah ada di daftar.', 'error');
+      return;
+    }
+
+    if (editId) {
+      const idx = current.findIndex(function (r) { return r.id === editId; });
+      if (idx >= 0) {
+        current[idx] = {
+          id: editId,
+          judul: judul,
+          indikator: indikator,
+          satuanDefault: satuanDefault,
+        };
+      }
+      await this._persistRhkList(current, 'RHK berhasil diperbarui.');
+    } else {
+      current.push({
+        id: 'RHK-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+        judul: judul,
+        indikator: indikator,
+        satuanDefault: satuanDefault,
+      });
+      await this._persistRhkList(current, 'RHK baru berhasil ditambahkan.');
+    }
+
+    this.cancelEditRhk();
+  },
+
+  editRhkItem(item) {
+    this.rhkForm = {
+      id: item.id,
+      judul: item.judul || '',
+      indikator: item.indikator || '',
+      satuanDefault: item.satuanDefault || '',
+    };
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  },
+
+  cancelEditRhk() {
+    this.rhkForm = { id: '', judul: '', indikator: '', satuanDefault: '' };
+  },
+
+  async deleteRhkItem(id) {
+    const next = this.rhkList.filter(function (r) {
+      return r.id !== id;
+    });
+    this.confirmDeleteRhkId = null;
+    await this._persistRhkList(next, 'RHK berhasil dihapus dari daftar.');
+  },
+
+  async importPastRhks() {
+    const missing = this.unregisteredPastRhks;
+    if (missing.length === 0) return;
+    const next = this.rhkList.slice();
+    missing.forEach(function (judul, idx) {
+      next.push({
+        id: 'RHK-' + Date.now() + '-' + idx,
+        judul: judul,
+        indikator: '',
+        satuanDefault: '',
+      });
+    });
+    await this._persistRhkList(next, missing.length + ' RHK dari catatan terdahulu berhasil dimasukkan.');
+  },
+
+  async quickSaveProfile() {
+    try {
+      const next = Object.assign(createDefaultProfile(), this.profile);
+      this.profileForm = Object.assign(createDefaultProfile(), next);
+      await saveProfileApi(this.session, this.workspaceOwner.id, next);
+    } catch (err) {
+      this.showToast(err && err.message ? err.message : 'Gagal menyimpan pengaturan.', 'error');
+    }
+  },
+
+  async downloadPdfReport() {
+    if (this.filteredReport.activities.length === 0) return;
+    this.isExportingPdf = true;
+    this.exportError = '';
+    try {
+      const result = await generateOfficialPdf(this.profile, this.activities, this.exportSelection);
+      this.lastExportResult = result;
+    } catch (err) {
+      this.exportError = err && err.message ? err.message : 'Gagal membuat file PDF.';
+    } finally {
+      this.isExportingPdf = false;
+    }
+  },
+
+  exportBackupJson() {
+    const payload = {
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      app: 'ekinerja-laporan-harian',
+      profile: this.profile,
+      activities: this.activities,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Backup_EKinerja_Harian_' + getTodayIso() + '.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    this.showToast('File backup JSON berhasil diunduh.');
+  },
+
+  async importBackupJson(event) {
+    const file = event && event.target && event.target.files ? event.target.files[0] : null;
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (!parsed || !Array.isArray(parsed.activities)) {
+        throw new Error('Format file backup tidak valid.');
+      }
+      const incomingProf = Object.assign(createDefaultProfile(), parsed.profile || {});
+      const incomingActs = parsed.activities.filter(function (a) {
+        return a && a.id && a.tanggal && a.uraian;
+      });
+      let finalActs = incomingActs;
+      if (this.restoreMode === 'merge') {
+        const map = {};
+        this.activities.forEach(function (a) { map[a.id] = a; });
+        incomingActs.forEach(function (a) { map[a.id] = a; });
+        finalActs = Object.keys(map).map(function (k) { return map[k]; });
+      }
+      await Promise.all([
+        saveProfileApi(this.session, this.workspaceOwner.id, incomingProf),
+        replaceActivitiesApi(this.session, this.workspaceOwner.id, finalActs),
+      ]);
+      this.profile = incomingProf;
+      this.profileForm = Object.assign(createDefaultProfile(), incomingProf);
+      this.activities = sortActivitiesDesc(finalActs);
+      this.showToast('Berhasil memulihkan ' + incomingActs.length + ' kegiatan.');
+    } catch (err) {
+      this.showToast(err && err.message ? err.message : 'Gagal membaca file backup.', 'error');
+    } finally {
+      if (event && event.target) event.target.value = '';
+    }
+  },
+
+  async resetAllActivities() {
+    try {
+      await replaceActivitiesApi(this.session, this.workspaceOwner.id, []);
+      this.activities = [];
+      this.confirmResetActivities = false;
+      this.showToast('Seluruh catatan kegiatan pada dokumen ini telah dibersihkan.');
+    } catch (err) {
+      this.showToast(err && err.message ? err.message : 'Gagal membersihkan data.', 'error');
+    }
+  },
+};
+
+// ============================================================================
+// ACTIONS: SUPER ADMIN USERS & GLOBAL CLICK-TO-PICK DATE/TIME/MONTH POPOVERS
+// ============================================================================
+
+const usersAndPickerActions = {
+  // --- Super Admin User Management ---
+  async loadUsersList() {
+    if (!this.isSuperAdmin) return;
+    this.isLoadingUsers = true;
+    try {
+      this.usersList = await listUsersApi(this.session);
+    } catch (err) {
+      this.showToast(err && err.message ? err.message : 'Gagal memuat daftar pengguna.', 'error');
+    } finally {
+      this.isLoadingUsers = false;
+    }
+  },
+
+  openCreateUserModal() {
+    this.userModal.isEdit = false;
+    this.userModal.error = '';
+    this.userModal.form = {
+      id: '',
+      username: '',
+      password: '',
+      nama: '',
+      nip: '',
+      jabatan: '',
+      unitKerja: '',
+      role: 'user',
+      isActive: true,
+      copyKopFromAdmin: true,
+    };
+    this.userModal.open = true;
+  },
+
+  openEditUserModal(u) {
+    this.userModal.isEdit = true;
+    this.userModal.error = '';
+    this.userModal.form = {
+      id: u.id,
+      username: u.username,
+      password: '',
+      nama: u.nama,
+      nip: u.nip || '',
+      jabatan: u.jabatan || '',
+      unitKerja: u.unitKerja || '',
+      role: u.role || 'user',
+      isActive: Boolean(u.isActive),
+      copyKopFromAdmin: false,
+    };
+    this.userModal.open = true;
+  },
+
+  async submitUserForm() {
+    this.userModal.error = '';
+    const f = this.userModal.form;
+    const uname = String(f.username || '').trim().toLowerCase().replace(/\s+/g, '');
+    const nama = String(f.nama || '').trim();
+    const pwd = String(f.password || '').trim();
+
+    if (!uname || !nama) {
+      this.userModal.error = 'Username dan Nama Lengkap wajib diisi.';
+      return;
+    }
+    if (!this.userModal.isEdit && pwd.length < 4) {
+      this.userModal.error = 'Password pengguna baru minimal 4 karakter.';
+      return;
+    }
+    if (this.userModal.isEdit && pwd && pwd.length < 4) {
+      this.userModal.error = 'Password baru minimal 4 karakter.';
+      return;
+    }
+
+    this.userModal.isSaving = true;
+    try {
+      const res = await saveUserApi(
+        this.session,
+        {
+          id: f.id || '',
+          username: uname,
+          nama: nama,
+          nip: String(f.nip || '').trim(),
+          jabatan: String(f.jabatan || '').trim(),
+          unitKerja: String(f.unitKerja || '').trim(),
+          role: f.role,
+          isActive: Boolean(f.isActive),
+        },
+        pwd,
+        Boolean(f.copyKopFromAdmin)
+      );
+
+      if (!res || !res.success) {
+        this.userModal.error = (res && res.message) || 'Gagal menyimpan pengguna.';
+        return;
+      }
+
+      this.userModal.open = false;
+      this.showToast(res.message || 'Data pengguna tersimpan.');
+      await this.loadUsersList();
+    } catch (err) {
+      this.userModal.error = err && err.message ? err.message : 'Gagal menyimpan pengguna.';
+    } finally {
+      this.userModal.isSaving = false;
+    }
+  },
+
+  async deleteUserById(targetId) {
+    try {
+      const res = await deleteUserApi(this.session, targetId);
+      if (!res || !res.success) {
+        this.showToast((res && res.message) || 'Gagal menghapus pengguna.', 'error');
+        return;
+      }
+      this.confirmDeleteUserId = null;
+      this.showToast(res.message || 'Pengguna berhasil dihapus.');
+      await this.loadUsersList();
+    } catch (err) {
+      this.showToast(err && err.message ? err.message : 'Gagal menghapus pengguna.', 'error');
+    }
+  },
+
+  async testAndSaveWebAppUrl() {
+    this.sheetsFeedback = null;
+    const trimmed = String(this.draftWebAppUrl || '').trim();
+    if (!trimmed) {
+      clearGasWebAppUrl();
+      this.backendMode = 'local';
+      this.sheetsFeedback = {
+        ok: true,
+        message: 'Beralih ke Mode Lokal. Silakan login ulang.',
+      };
+      this.logout();
+      return;
+    }
+    if (!isGasUrlValid(trimmed)) {
+      this.sheetsFeedback = {
+        ok: false,
+        message: 'URL harus diawali https://script.google.com/macros/s/ dan diakhiri /exec.',
+      };
+      return;
+    }
+
+    this.isTestingSheets = true;
+    try {
+      const res = await runApi('ping', [], trimmed);
+      if (!res || !res.success) {
+        this.sheetsFeedback = {
+          ok: false,
+          message: (res && res.message) || 'Gagal verifikasi koneksi server.',
+        };
+        return;
+      }
+      setGasWebAppUrl(trimmed);
+      this.backendMode = 'sheets';
+      this.sheetsFeedback = {
+        ok: true,
+        message: 'Terhubung ke "' + (res.spreadsheetName || 'Database') + '" (' + (res.totalUsers || 1) + ' akun).',
+        url: res.spreadsheetUrl || '',
+      };
+    } catch (err) {
+      this.sheetsFeedback = {
+        ok: false,
+        message: err && err.message ? err.message : 'Gagal menghubungi server.',
+      };
+    } finally {
+      this.isTestingSheets = false;
+    }
+  },
+
+  // --- Global Floating Click-to-Pick Popovers ---
+  _positionPicker(anchorEl, desiredWidth, estHeight) {
+    const rect = anchorEl.getBoundingClientRect();
+    const w = Math.min(desiredWidth, window.innerWidth - 16);
+    let top = rect.bottom + 6;
+    if (top + estHeight > window.innerHeight - 12 && rect.top - estHeight - 6 > 12) {
+      top = rect.top - estHeight - 6;
+    } else if (top + estHeight > window.innerHeight - 12) {
+      top = Math.max(12, window.innerHeight - estHeight - 12);
+    }
+    let left = rect.left;
+    if (left + w > window.innerWidth - 8) {
+      left = Math.max(8, window.innerWidth - w - 8);
+    }
+    return { top: Math.round(top), left: Math.round(left), width: Math.round(w) };
+  },
+
+  openDatePicker(anchorEl, currentIso, onSelect) {
+    const parsed = parseIsoDate(currentIso) || new Date();
+    const pos = this._positionPicker(anchorEl, 300, 345);
+    this.picker = {
+      type: 'date',
+      value: currentIso || getTodayIso(),
+      viewYear: parsed.getFullYear(),
+      viewMonth: parsed.getMonth(),
+      top: pos.top,
+      left: pos.left,
+      width: pos.width,
+      onSelect: onSelect,
+    };
+  },
+
+  openTimePicker(anchorEl, currentHm, onSelect) {
+    const pos = this._positionPicker(anchorEl, 304, 340);
+    this.picker = {
+      type: 'time',
+      value: normalizeTimeHm(currentHm) || '08:00',
+      viewYear: new Date().getFullYear(),
+      viewMonth: new Date().getMonth(),
+      top: pos.top,
+      left: pos.left,
+      width: pos.width,
+      onSelect: onSelect,
+    };
+  },
+
+  openMonthPicker(anchorEl, currentMonthIso, onSelect) {
+    const y = Number(String(currentMonthIso || getCurrentMonthIso()).split('-')[0]) || new Date().getFullYear();
+    const pos = this._positionPicker(anchorEl, 268, 250);
+    this.picker = {
+      type: 'month',
+      value: currentMonthIso || getCurrentMonthIso(),
+      viewYear: y,
+      viewMonth: 0,
+      top: pos.top,
+      left: pos.left,
+      width: pos.width,
+      onSelect: onSelect,
+    };
+  },
+
+  closePicker() {
+    this.picker.type = null;
+    this.picker.onSelect = null;
+  },
+
+  pickerPrevMonth() {
+    if (this.picker.viewMonth === 0) {
+      this.picker.viewMonth = 11;
+      this.picker.viewYear -= 1;
+    } else {
+      this.picker.viewMonth -= 1;
+    }
+  },
+
+  pickerNextMonth() {
+    if (this.picker.viewMonth === 11) {
+      this.picker.viewMonth = 0;
+      this.picker.viewYear += 1;
+    } else {
+      this.picker.viewMonth += 1;
+    }
+  },
+
+  selectPickerDate(iso) {
+    if (typeof this.picker.onSelect === 'function') {
+      this.picker.onSelect(iso);
+    }
+    this.closePicker();
+  },
+
+  selectPickerTime(hm, shouldClose) {
+    this.picker.value = hm;
+    if (typeof this.picker.onSelect === 'function') {
+      this.picker.onSelect(hm);
+    }
+    if (shouldClose) this.closePicker();
+  },
+
+  selectPickerHour(h) {
+    const next = h + ':' + this.pickerCurrentMinute;
+    this.selectPickerTime(next, false);
+  },
+
+  selectPickerMinute(m) {
+    const next = this.pickerCurrentHour + ':' + m;
+    this.selectPickerTime(next, true);
+  },
+
+  selectPickerMonth(monthIndex) {
+    const isoMonth = this.picker.viewYear + '-' + pad2(monthIndex + 1);
+    this.selectPickerMonthIso(isoMonth);
+  },
+
+  selectPickerMonthIso(isoMonth) {
+    if (typeof this.picker.onSelect === 'function') {
+      this.picker.onSelect(isoMonth);
+    }
+    this.closePicker();
+  },
+};
+
+// ============================================================================
+// APP BOOTSTRAP — GABUNGKAN SELURUH MODUL ALPINE DENGAN PROPERTY DESCRIPTORS
+// (File ini selalu dimuat paling akhir oleh build.js)
+// ============================================================================
+
+function mergeDescriptors(target) {
+  for (let i = 1; i < arguments.length; i++) {
+    const src = arguments[i];
+    if (src) {
+      Object.defineProperties(target, Object.getOwnPropertyDescriptors(src));
+    }
+  }
+  return target;
+}
+
+function appData() {
+  return mergeDescriptors(
+    createInitialState(),
+    coreMethods,
+    routerMethods,
+    ekinerjaGetters,
+    authActions,
+    activityActions,
+    profilePdfActions,
+    usersAndPickerActions
+  );
+}
+</script>

@@ -1,0 +1,88 @@
+<template x-if="userModal.open">
+  <div
+    class="fixed inset-0 z-50 flex items-end justify-center bg-[#0f1714]/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+    role="dialog"
+    aria-modal="true"
+    @click.self="userModal.open = false"
+  >
+    <div class="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-paper shadow-2xl sm:rounded-2xl">
+      <div class="flex items-center justify-between border-b border-stone-200 bg-white px-5 py-4">
+        <div>
+          <h2 class="text-lg font-semibold text-ink" x-text="userModal.isEdit ? 'Edit Pengguna / Reset Password' : 'Tambah Pengguna Baru'"></h2>
+          <p class="text-xs text-stone-500">Setiap pengguna mendapatkan ruang dokumen, profil, dan PDF terpisah.</p>
+        </div>
+        <button type="button" @click="userModal.open = false" class="rounded-lg p-2 text-stone-500 hover:bg-stone-100">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <form @submit.prevent="submitUserForm()" class="flex-1 space-y-4 overflow-y-auto p-5">
+        <template x-if="userModal.error">
+          <div class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800" x-text="userModal.error"></div>
+        </template>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-stone-600">Username <span class="text-red-600">*</span></label>
+            <input type="text" required x-model="userModal.form.username" placeholder="contoh: budi.santoso" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 font-mono text-sm text-ink focus:border-brand-600 focus:outline-none" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-stone-600" x-text="userModal.isEdit ? 'Reset Password (opsional)' : 'Password *'"></label>
+            <input type="password" :required="!userModal.isEdit" x-model="userModal.form.password" :placeholder="userModal.isEdit ? 'Kosongkan jika tetap' : 'Minimal 4 karakter'" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-stone-600">Nama Lengkap &amp; Gelar <span class="text-red-600">*</span></label>
+          <input type="text" required x-model="userModal.form.nama" placeholder="Contoh: Ahmad Fauzi, S.E." class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-stone-600">NIP / NI PPPK</label>
+            <input type="text" x-model="userModal.form.nip" placeholder="19920101 202012 1 003" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 font-mono text-sm text-ink focus:border-brand-600 focus:outline-none" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-stone-600">Role / Hak Akses</label>
+            <select x-model="userModal.form.role" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none">
+              <option value="user">User / Pegawai (Dokumen sendiri)</option>
+              <option value="super_admin">Super Admin (Kelola semua user)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-stone-600">Jabatan</label>
+            <input type="text" x-model="userModal.form.jabatan" placeholder="Analis Kebijakan" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-stone-600">Unit Kerja</label>
+            <input type="text" x-model="userModal.form.unitKerja" placeholder="Subbagian Umum" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="space-y-2 rounded-xl border border-stone-200 bg-white p-3.5 text-xs">
+          <label class="flex cursor-pointer items-center gap-2 font-medium text-ink">
+            <input type="checkbox" x-model="userModal.form.isActive" class="h-4 w-4 rounded accent-brand-700" />
+            Akun aktif (diizinkan login)
+          </label>
+          <template x-if="!userModal.isEdit">
+            <label class="flex cursor-pointer items-center gap-2 font-medium text-stone-700">
+              <input type="checkbox" x-model="userModal.form.copyKopFromAdmin" class="h-4 w-4 rounded accent-brand-700" />
+              Salin Kop Surat &amp; Logo instansi dari profil Super Admin
+            </label>
+          </template>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 border-t border-stone-200 pt-4">
+          <button type="button" @click="userModal.open = false" class="rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50">Batal</button>
+          <button type="submit" :disabled="userModal.isSaving" class="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60">
+            <i x-show="userModal.isSaving" class="fa-solid fa-circle-notch fa-spin"></i>
+            <span x-text="userModal.isEdit ? 'Simpan Perubahan' : 'Buat Pengguna'"></span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</template>

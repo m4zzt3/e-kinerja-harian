@@ -1,0 +1,84 @@
+<aside class="no-print sticky top-0 hidden h-screen w-64 shrink-0 flex-col justify-between overflow-y-auto border-r border-stone-200/90 bg-white lg:flex">
+  <div class="p-5">
+    <!-- Brand -->
+    <div class="mb-6 flex items-center gap-3">
+      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white shadow-sm">
+        <i class="fa-solid fa-file-lines text-lg"></i>
+      </div>
+      <div class="min-w-0">
+        <p class="truncate text-sm font-bold tracking-tight text-ink">E-Kinerja Harian</p>
+        <p class="truncate text-[11px] text-stone-500">Data Dukung Laporan PDF</p>
+      </div>
+    </div>
+
+    <!-- Quick Add -->
+    <button
+      type="button"
+      @click="openAddActivityModal()"
+      class="mb-5 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 active:scale-[0.99]"
+    >
+      <i class="fa-solid fa-plus text-xs"></i>
+      Catat Kegiatan
+    </button>
+
+    <!-- Navigation -->
+    <p class="mb-2 px-3 text-[10px] font-bold uppercase tracking-wider text-stone-400">Menu Utama</p>
+    <nav class="space-y-1" aria-label="Menu utama">
+      <button
+        type="button"
+        @click="switchTab('daily')"
+        class="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition"
+        :class="activeTab === 'daily' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'"
+      >
+        <i class="fa-solid fa-clipboard-list w-4 text-center" :class="activeTab === 'daily' ? 'text-brand-700' : 'text-stone-400'"></i>
+        <span>Catatan Harian</span>
+      </button>
+
+      <button
+        type="button"
+        @click="switchTab('rhk')"
+        class="flex w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium transition"
+        :class="activeTab === 'rhk' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'"
+      >
+        <span class="flex items-center gap-3">
+          <i class="fa-solid fa-bullseye w-4 text-center" :class="activeTab === 'rhk' ? 'text-brand-700' : 'text-stone-400'"></i>
+          <span>Daftar RHK</span>
+        </span>
+        <template x-if="rhkList.length > 0">
+          <span class="rounded-full bg-stone-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-stone-600" x-text="rhkList.length"></span>
+        </template>
+      </button>
+
+      <button
+        type="button"
+        @click="switchTab('pdf')"
+        class="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition"
+        :class="activeTab === 'pdf' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'"
+      >
+        <i class="fa-solid fa-file-pdf w-4 text-center" :class="activeTab === 'pdf' ? 'text-brand-700' : 'text-stone-400'"></i>
+        <span>Preview &amp; Export PDF</span>
+      </button>
+
+      <template x-if="isSuperAdmin">
+        <button
+          type="button"
+          @click="switchTab('users')"
+          class="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition"
+          :class="activeTab === 'users' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'"
+        >
+          <i class="fa-solid fa-users-gear w-4 text-center" :class="activeTab === 'users' ? 'text-brand-700' : 'text-stone-400'"></i>
+          <span>Kelola Pengguna</span>
+        </button>
+      </template>
+    </nav>
+  </div>
+
+  <!-- Sidebar Footer (Status & Identitas Pengembang Wajib) -->
+  <div class="border-t border-stone-100 px-5 py-4">
+    <div class="mb-2 flex items-center gap-2 text-[11px] font-medium text-stone-500">
+      <span class="inline-block h-2 w-2 rounded-full" :class="backendMode === 'sheets' ? 'bg-brand-500' : 'bg-amber-500'"></span>
+      <span x-text="backendMode === 'sheets' ? 'Status: Online' : 'Status: Mode Lokal'"></span>
+    </div>
+    <p class="text-[11px] font-medium text-stone-400">Dibuat oleh Mazte Projek</p>
+  </div>
+</aside>

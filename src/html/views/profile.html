@@ -1,0 +1,276 @@
+<div class="space-y-6">
+  <div>
+    <h1 class="text-2xl font-bold tracking-tight text-ink">Profil Pegawai, Kop Surat &amp; Backup</h1>
+    <p class="mt-1 text-sm text-stone-600">
+      Data profil tersimpan otomatis sehingga Anda tidak perlu mengetik ulang setiap membuat laporan.
+    </p>
+  </div>
+
+  <form @submit.prevent="submitProfile()" class="space-y-5">
+    <!-- 1. IDENTITAS PEGAWAI -->
+    <section class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft">
+      <div class="mb-4 flex items-center gap-2 border-b border-stone-100 pb-3">
+        <i class="fa-regular fa-user text-brand-700"></i>
+        <h2 class="text-base font-semibold text-ink">Identitas Pegawai</h2>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Nama Lengkap &amp; Gelar</label>
+          <input type="text" x-model="profileForm.nama" placeholder="Contoh: Budi Santoso, S.Kom." class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">NIP / NI PPPK</label>
+          <input type="text" x-model="profileForm.nip" placeholder="Contoh: 19900512 201903 1 004" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 font-mono text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Pangkat / Golongan Ruang</label>
+          <input type="text" x-model="profileForm.pangkatGolongan" placeholder="Contoh: Penata Muda Tk. I / III.b" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Jabatan</label>
+          <input type="text" x-model="profileForm.jabatan" placeholder="Contoh: Pranata Komputer Ahli Pertama" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Unit Kerja / Bidang / Seksi</label>
+          <input type="text" x-model="profileForm.unitKerja" placeholder="Contoh: Bidang Aplikasi Informatika" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Instansi / OPD</label>
+          <input type="text" x-model="profileForm.instansi" placeholder="Contoh: Dinas Komunikasi dan Informatika" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Kota / Kabupaten (untuk tempat tanda tangan)</label>
+          <input type="text" x-model="profileForm.kota" placeholder="Contoh: Bandung" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+
+        <!-- TTD Pegawai -->
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">
+            Scan Tanda Tangan Pegawai <span class="font-normal text-stone-400">(opsional, PNG transparan)</span>
+          </label>
+          <div class="flex items-center gap-3">
+            <input type="file" accept="image/*" x-ref="ttdPegawaiInput" @change="uploadProfileAsset($event, 'ttdPegawaiDataUrl')" class="hidden" />
+            <template x-if="profileForm.ttdPegawaiDataUrl">
+              <div class="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5">
+                <img :src="profileForm.ttdPegawaiDataUrl" alt="TTD Pegawai" class="h-9 max-w-[110px] object-contain" />
+                <button type="button" @click="profileForm.ttdPegawaiDataUrl = ''" class="rounded-lg p-1.5 text-stone-500 hover:bg-red-50 hover:text-red-600" title="Hapus tanda tangan">
+                  <i class="fa-regular fa-trash-can text-xs"></i>
+                </button>
+              </div>
+            </template>
+            <template x-if="!profileForm.ttdPegawaiDataUrl">
+              <button type="button" @click="$refs.ttdPegawaiInput.click()" class="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2 text-xs font-medium text-stone-700 transition hover:bg-stone-100">
+                <i class="fa-regular fa-image text-brand-700"></i>
+                Unggah Gambar TTD
+              </button>
+            </template>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. ATASAN LANGSUNG -->
+    <section class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft">
+      <div class="mb-4 flex items-center gap-2 border-b border-stone-100 pb-3">
+        <i class="fa-solid fa-user-check text-brand-700"></i>
+        <h2 class="text-base font-semibold text-ink">Atasan Langsung / Pejabat Penilai</h2>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Nama Atasan Langsung</label>
+          <input type="text" x-model="profileForm.namaAtasan" placeholder="Contoh: Dra. Siti Rahmawati, M.Si." class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">NIP Atasan Langsung</label>
+          <input type="text" x-model="profileForm.nipAtasan" placeholder="Contoh: 19780321 200501 2 009" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 font-mono text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Jabatan Atasan Langsung</label>
+          <input type="text" x-model="profileForm.jabatanAtasan" placeholder="Contoh: Kepala Bidang Aplikasi Informatika" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">
+            Scan Tanda Tangan Atasan <span class="font-normal text-stone-400">(opsional)</span>
+          </label>
+          <div class="flex items-center gap-3">
+            <input type="file" accept="image/*" x-ref="ttdAtasanInput" @change="uploadProfileAsset($event, 'ttdAtasanDataUrl')" class="hidden" />
+            <template x-if="profileForm.ttdAtasanDataUrl">
+              <div class="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5">
+                <img :src="profileForm.ttdAtasanDataUrl" alt="TTD Atasan" class="h-9 max-w-[110px] object-contain" />
+                <button type="button" @click="profileForm.ttdAtasanDataUrl = ''" class="rounded-lg p-1.5 text-stone-500 hover:bg-red-50 hover:text-red-600" title="Hapus tanda tangan atasan">
+                  <i class="fa-regular fa-trash-can text-xs"></i>
+                </button>
+              </div>
+            </template>
+            <template x-if="!profileForm.ttdAtasanDataUrl">
+              <button type="button" @click="$refs.ttdAtasanInput.click()" class="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2 text-xs font-medium text-stone-700 transition hover:bg-stone-100">
+                <i class="fa-regular fa-image text-brand-700"></i>
+                Unggah Gambar TTD
+              </button>
+            </template>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. KOP SURAT & JUDUL DOKUMEN -->
+    <section class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-building-columns text-brand-700"></i>
+          <h2 class="text-base font-semibold text-ink">Kop Surat &amp; Judul Dokumen PDF</h2>
+        </div>
+
+        <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-stone-700">
+          <input type="checkbox" x-model="profileForm.tampilkanKop" class="h-4 w-4 rounded border-stone-300 accent-brand-700" />
+          Tampilkan Kop Surat di PDF
+        </label>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Kop Baris 1 (Pemerintah Daerah / Kementerian)</label>
+          <input type="text" x-model="profileForm.kopBaris1" placeholder="Contoh: PEMERINTAH KABUPATEN BOJONEGORO" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Kop Baris 2 (Dinas / Badan / OPD)</label>
+          <input type="text" x-model="profileForm.kopBaris2" placeholder="Contoh: DINAS KESEHATAN" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Kop Baris 3 (Unit Kerja / UPTD / Puskesmas) <span class="font-normal text-stone-400">(opsional)</span></label>
+          <input type="text" x-model="profileForm.kopBaris3" placeholder="Contoh: UPTD PUSKESMAS SEKAR" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Alamat, Telepon, Email / Website Instansi</label>
+          <input type="text" x-model="profileForm.kopAlamat" placeholder="Contoh: Jl. Raya Sekar No. 12, Kec. Sekar, Kab. Bojonegoro • Email: puskesmas@..." class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Logo Instansi <span class="font-normal text-stone-400">(PNG/JPG)</span></label>
+          <div class="flex items-center gap-3">
+            <input type="file" accept="image/*" x-ref="logoInput" @change="uploadProfileAsset($event, 'logoDataUrl')" class="hidden" />
+            <template x-if="profileForm.logoDataUrl">
+              <div class="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5">
+                <img :src="profileForm.logoDataUrl" alt="Logo Instansi" class="h-11 w-11 object-contain" />
+                <button type="button" @click="profileForm.logoDataUrl = ''" class="rounded-lg p-1.5 text-stone-500 hover:bg-red-50 hover:text-red-600" title="Hapus logo">
+                  <i class="fa-regular fa-trash-can text-xs"></i>
+                </button>
+              </div>
+            </template>
+            <template x-if="!profileForm.logoDataUrl">
+              <button type="button" @click="$refs.logoInput.click()" class="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2 text-xs font-medium text-stone-700 transition hover:bg-stone-100">
+                <i class="fa-regular fa-image text-brand-700"></i>
+                Unggah Logo Instansi
+              </button>
+            </template>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2">
+          <div>
+            <label class="mb-1.5 block text-xs font-semibold text-stone-600">Judul PDF Harian (1 Hari)</label>
+            <input type="text" x-model="profileForm.judulLaporanHarian" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+          </div>
+          <div>
+            <label class="mb-1.5 block text-xs font-semibold text-stone-600">Judul PDF Rekap (Multi-Hari / Bulanan)</label>
+            <input type="text" x-model="profileForm.judulLaporanRekap" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Save Bar -->
+    <div class="flex items-center justify-end gap-3">
+      <button
+        type="submit"
+        :disabled="isSavingProfile"
+        class="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:opacity-60"
+      >
+        <i class="fa-solid" :class="isSavingProfile ? 'fa-circle-notch fa-spin' : 'fa-floppy-disk'"></i>
+        <span x-text="isSavingProfile ? 'Menyimpan...' : 'Simpan Profil & Pengaturan'"></span>
+      </button>
+    </div>
+  </form>
+
+  <!-- 4. KEAMANAN AKUN — GANTI PASSWORD -->
+  <template x-if="!isInspectingOtherUser">
+    <section class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft">
+      <div class="mb-4 flex items-center gap-2 border-b border-stone-100 pb-3">
+        <i class="fa-solid fa-key text-brand-700"></i>
+        <h2 class="text-base font-semibold text-ink">Keamanan Akun — Ganti Password</h2>
+      </div>
+
+      <form @submit.prevent="submitPasswordChange()" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-stone-600">Password Saat Ini</label>
+          <input type="password" required x-model="passwordForm.oldPassword" placeholder="Password lama" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-stone-600">Password Baru</label>
+          <input type="password" required x-model="passwordForm.newPassword" placeholder="Minimal 4 karakter" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-stone-600">Ulangi Password Baru</label>
+          <input type="password" required x-model="passwordForm.confirmPassword" placeholder="Ketik ulang password baru" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div class="flex justify-end pt-1 sm:col-span-3">
+          <button type="submit" :disabled="isChangingPassword" class="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-ink transition hover:bg-stone-50 disabled:opacity-60">
+            <i class="fa-solid fa-key text-brand-700"></i>
+            <span x-text="isChangingPassword ? 'Memperbarui...' : 'Perbarui Password'"></span>
+          </button>
+        </div>
+      </form>
+    </section>
+  </template>
+
+  <!-- 5. BACKUP & PEMULIHAN DATA -->
+  <section class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft">
+    <div class="mb-4 flex items-center gap-2 border-b border-stone-100 pb-3">
+      <i class="fa-solid fa-database text-brand-700"></i>
+      <h2 class="text-base font-semibold text-ink">Backup &amp; Pemulihan Data</h2>
+    </div>
+
+    <div class="mb-4 flex flex-wrap items-center gap-4 rounded-xl bg-stone-50 px-4 py-3 text-xs text-stone-700">
+      <span><strong class="font-mono text-ink" x-text="activities.length"></strong> kegiatan</span>
+      <span>•</span>
+      <span><strong class="font-mono text-ink" x-text="totalAllPhotos"></strong> lampiran foto</span>
+    </div>
+
+    <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button type="button" @click="exportBackupJson()" class="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-ink transition hover:bg-stone-50">
+          <i class="fa-solid fa-download text-brand-700"></i>
+          Unduh Backup (.json)
+        </button>
+
+        <div class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 p-1">
+          <select x-model="restoreMode" aria-label="Mode pulihkan backup" class="rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 focus:outline-none">
+            <option value="merge">Gabungkan data</option>
+            <option value="replace">Timpa semua data</option>
+          </select>
+          <input type="file" accept="application/json,.json" x-ref="restoreInput" @change="importBackupJson($event)" class="hidden" />
+          <button type="button" @click="$refs.restoreInput.click()" class="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-800">
+            <i class="fa-solid fa-upload"></i>
+            Pulihkan Backup
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <template x-if="confirmResetActivities">
+          <div class="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5">
+            <span class="text-xs font-medium text-red-800">Hapus seluruh kegiatan?</span>
+            <button type="button" @click="resetAllActivities()" class="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700">Ya, Hapus Semua</button>
+            <button type="button" @click="confirmResetActivities = false" class="rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">Batal</button>
+          </div>
+        </template>
+        <template x-if="!confirmResetActivities">
+          <button type="button" @click="confirmResetActivities = true" class="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-red-700 transition hover:bg-red-50">
+            <i class="fa-regular fa-trash-can"></i>
+            Bersihkan Semua Kegiatan
+          </button>
+        </template>
+      </div>
+    </div>
+  </section>
+</div>

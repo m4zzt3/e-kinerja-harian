@@ -1,0 +1,6 @@
+dist/
+node_modules/
+.firebase/
+backup/
+.DS_Store
+MZT WEBDEV TEMPLEATE/

@@ -1,0 +1,279 @@
+<template x-if="activityModal.open">
+  <div
+    class="fixed inset-0 z-50 flex items-end justify-center bg-[#0f1714]/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+    role="dialog"
+    aria-modal="true"
+    @click.self="closeActivityModal()"
+    @keydown.escape.window="if (!picker.type) closeActivityModal()"
+  >
+    <div class="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-paper shadow-2xl sm:rounded-2xl">
+      <!-- Header -->
+      <div class="flex items-center justify-between border-b border-stone-200 bg-white px-5 py-4">
+        <div>
+          <h2 class="text-lg font-semibold text-ink" x-text="activityModal.isEdit ? 'Edit Kegiatan Harian' : 'Tambah Kegiatan Harian'"></h2>
+          <p class="text-xs text-stone-500">Isi rincian aktivitas dan lampirkan foto dokumentasi pendukung E-Kinerja.</p>
+        </div>
+        <button type="button" @click="closeActivityModal()" class="rounded-lg p-2 text-stone-500 transition hover:bg-stone-100 hover:text-ink" aria-label="Tutup">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <!-- Form Body -->
+      <form @submit.prevent="submitActivityForm()" class="flex-1 overflow-y-auto px-5 py-5">
+        <template x-if="activityModal.error">
+          <div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" x-text="activityModal.error"></div>
+        </template>
+
+        <div class="space-y-4">
+          <!-- Tanggal & Jam (Click-to-pick) -->
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
+                Tanggal <span class="text-red-600">*</span>
+              </label>
+              <button
+                type="button"
+                @click="openDatePicker($event.currentTarget, activityModal.form.tanggal, (d) => { activityModal.form.tanggal = d; })"
+                class="flex w-full items-center justify-between gap-2 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-left text-sm text-ink transition hover:border-brand-500 focus:border-brand-600 focus:outline-none"
+                aria-label="Pilih tanggal kegiatan"
+              >
+                <span class="truncate font-medium" x-text="formatTanggalIndo(activityModal.form.tanggal)"></span>
+                <i class="fa-regular fa-calendar text-brand-700"></i>
+              </button>
+            </div>
+
+            <div>
+              <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">Jam Mulai</label>
+              <button
+                type="button"
+                @click="openTimePicker($event.currentTarget, activityModal.form.waktuMulai, (t) => { activityModal.form.waktuMulai = t; })"
+                class="flex w-full items-center justify-between gap-2 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-left text-sm text-ink transition hover:border-brand-500 focus:border-brand-600 focus:outline-none"
+                aria-label="Pilih jam mulai"
+              >
+                <span class="font-mono font-medium" x-text="activityModal.form.waktuMulai || '08:00'"></span>
+                <i class="fa-regular fa-clock text-brand-700"></i>
+              </button>
+            </div>
+
+            <div>
+              <div class="mb-1.5 flex items-center justify-between">
+                <label class="block text-xs font-semibold uppercase tracking-wide text-stone-600">Jam Selesai</label>
+                <template x-if="activityFormDurasi > 0">
+                  <span class="inline-flex items-center gap-1 rounded-md bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-700">
+                    <i class="fa-regular fa-clock text-[10px]"></i>
+                    <span x-text="formatDurasi(activityFormDurasi)"></span>
+                  </span>
+                </template>
+              </div>
+              <button
+                type="button"
+                @click="openTimePicker($event.currentTarget, activityModal.form.waktuSelesai, (t) => { activityModal.form.waktuSelesai = t; })"
+                class="flex w-full items-center justify-between gap-2 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-left text-sm text-ink transition hover:border-brand-500 focus:border-brand-600 focus:outline-none"
+                aria-label="Pilih jam selesai"
+              >
+                <span class="font-mono font-medium" x-text="activityModal.form.waktuSelesai || '10:00'"></span>
+                <i class="fa-regular fa-clock text-brand-700"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- RHK Dropdown (Master RHK + opsi manual) -->
+          <div>
+            <div class="mb-1.5 flex items-center justify-between gap-2">
+              <label class="block text-xs font-semibold uppercase tracking-wide text-stone-600">
+                RHK / Indikator Kinerja Terkait <span class="font-normal normal-case text-stone-400">(opsional)</span>
+              </label>
+              <button
+                type="button"
+                @click="closeActivityModal(); switchTab('rhk');"
+                class="text-[11px] font-semibold text-brand-700 hover:underline"
+              >
+                + Kelola Daftar RHK
+              </button>
+            </div>
+
+            <select
+              :value="activityModal.customRhkMode ? '__CUSTOM__' : activityModal.form.rhk"
+              @change="onActivityRhkSelectChange($event.target.value)"
+              aria-label="Pilih RHK"
+              class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none"
+            >
+              <option value="">-- Pilih RHK dari Daftar (Opsional) --</option>
+              <template x-for="opt in rhkDropdownOptions" :key="opt.judul">
+                <option
+                  :value="opt.judul"
+                  :selected="!activityModal.customRhkMode && activityModal.form.rhk === opt.judul"
+                  x-text="opt.judul"
+                ></option>
+              </template>
+              <option value="__CUSTOM__" :selected="activityModal.customRhkMode">+ Tulis RHK manual lainnya...</option>
+            </select>
+
+            <template x-if="activityModal.customRhkMode">
+              <input
+                type="text"
+                x-model="activityModal.form.rhk"
+                placeholder="Ketik nama RHK secara manual..."
+                class="mt-2 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-stone-400 focus:border-brand-600 focus:outline-none"
+              />
+            </template>
+          </div>
+
+          <!-- Uraian Kegiatan -->
+          <div>
+            <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
+              Uraian Kegiatan Harian <span class="text-red-600">*</span>
+            </label>
+            <textarea
+              required
+              rows="3"
+              x-model="activityModal.form.uraian"
+              placeholder="Jelaskan kegiatan yang dilaksanakan secara ringkas, jelas, dan terukur..."
+              class="w-full resize-y rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-stone-400 focus:border-brand-600 focus:outline-none"
+            ></textarea>
+          </div>
+
+          <!-- Output, Jumlah, Satuan -->
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-12">
+            <div class="sm:col-span-6">
+              <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">Output / Hasil</label>
+              <input
+                type="text"
+                x-model="activityModal.form.output"
+                placeholder="Contoh: Draft SK / Berita Acara / Rekap Data"
+                class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-stone-400 focus:border-brand-600 focus:outline-none"
+              />
+            </div>
+
+            <div class="sm:col-span-2">
+              <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">Jumlah</label>
+              <input
+                type="number"
+                min="1"
+                step="any"
+                x-model="activityModal.form.kuantitas"
+                class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none"
+              />
+            </div>
+
+            <div class="sm:col-span-4">
+              <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">Satuan</label>
+              <input
+                type="text"
+                list="satuan-options"
+                x-model="activityModal.form.satuan"
+                placeholder="Dokumen"
+                class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none"
+              />
+              <datalist id="satuan-options">
+                <template x-for="opt in satuanOptions" :key="opt">
+                  <option :value="opt"></option>
+                </template>
+              </datalist>
+            </div>
+          </div>
+
+          <!-- Keterangan -->
+          <div>
+            <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
+              Keterangan <span class="font-normal normal-case text-stone-400">(opsional)</span>
+            </label>
+            <input
+              type="text"
+              x-model="activityModal.form.keterangan"
+              placeholder="Contoh: Selesai 100%, Diteruskan ke pimpinan, dll."
+              class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-stone-400 focus:border-brand-600 focus:outline-none"
+            />
+          </div>
+
+          <!-- Lampiran Foto -->
+          <div class="rounded-2xl border border-stone-200 bg-white p-4">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-camera text-brand-700"></i>
+                <span class="text-sm font-semibold text-ink">Lampiran Foto Dokumentasi</span>
+                <span class="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600" x-text="(activityModal.form.photos || []).length + ' foto'"></span>
+              </div>
+              <span class="text-xs text-stone-500">Otomatis dikompresi agar ukuran PDF tetap ringan</span>
+            </div>
+
+            <div
+              @dragover.prevent="activityModal.isDragOver = true"
+              @dragleave="activityModal.isDragOver = false"
+              @drop.prevent="activityModal.isDragOver = false; handleActivityPhotoFiles($event.dataTransfer.files)"
+              @click="$refs.activityPhotoInput.click()"
+              class="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-5 text-center transition"
+              :class="activityModal.isDragOver ? 'border-brand-600 bg-brand-50/70' : 'border-stone-300 bg-stone-50/60 hover:border-brand-500 hover:bg-brand-50/30'"
+            >
+              <input
+                x-ref="activityPhotoInput"
+                type="file"
+                accept="image/*"
+                multiple
+                class="hidden"
+                @change="handleActivityPhotoFiles($event.target.files); $event.target.value = ''"
+              />
+              <template x-if="activityModal.isUploadingPhoto">
+                <div class="flex items-center gap-2 text-sm font-medium text-brand-700">
+                  <i class="fa-solid fa-circle-notch fa-spin"></i>
+                  Mengompresi foto dokumentasi...
+                </div>
+              </template>
+              <template x-if="!activityModal.isUploadingPhoto">
+                <div>
+                  <i class="fa-regular fa-images mb-1.5 text-xl text-brand-700"></i>
+                  <p class="text-sm font-medium text-ink">Klik untuk pilih foto atau seret gambar ke sini</p>
+                  <p class="mt-0.5 text-xs text-stone-500">Mendukung JPG, PNG, WEBP — bisa pilih beberapa foto sekaligus</p>
+                </div>
+              </template>
+            </div>
+
+            <template x-if="activityModal.form.photos && activityModal.form.photos.length > 0">
+              <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <template x-for="photo in activityModal.form.photos" :key="photo.id">
+                  <div class="overflow-hidden rounded-xl border border-stone-200 bg-stone-50">
+                    <div class="relative aspect-[16/10] w-full overflow-hidden bg-stone-200">
+                      <img :src="photo.dataUrl" :alt="photo.caption" class="h-full w-full object-cover" />
+                      <div class="absolute right-2 top-2 flex items-center gap-1.5">
+                        <button type="button" @click="openLightbox(photo)" class="rounded-lg bg-black/65 px-2 py-1 text-xs text-white hover:bg-black/85" title="Perbesar foto">
+                          <i class="fa-solid fa-magnifying-glass-plus"></i>
+                        </button>
+                        <button type="button" @click="removeActivityPhoto(photo.id)" class="rounded-lg bg-red-600/90 px-2 py-1 text-xs text-white hover:bg-red-700" title="Hapus foto">
+                          <i class="fa-regular fa-trash-can"></i>
+                        </button>
+                      </div>
+                      <span class="absolute bottom-2 left-2 rounded-md bg-black/60 px-1.5 py-0.5 font-mono text-[10px] text-white" x-text="photo.sizeKb + ' KB'"></span>
+                    </div>
+                    <div class="p-2.5">
+                      <input
+                        type="text"
+                        x-model="photo.caption"
+                        placeholder="Tulis keterangan foto..."
+                        class="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs text-ink placeholder:text-stone-400 focus:border-brand-600 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- Footer Actions -->
+        <div class="mt-6 flex items-center justify-end gap-2.5 border-t border-stone-200 pt-4">
+          <button type="button" @click="closeActivityModal()" class="rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 transition hover:bg-stone-50">
+            Batal
+          </button>
+          <button
+            type="submit"
+            :disabled="activityModal.isSaving || activityModal.isUploadingPhoto"
+            class="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:opacity-60"
+          >
+            <i x-show="activityModal.isSaving" class="fa-solid fa-circle-notch fa-spin"></i>
+            <span x-text="activityModal.isEdit ? 'Simpan Perubahan' : 'Simpan Kegiatan'"></span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</template>

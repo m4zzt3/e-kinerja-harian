@@ -1,0 +1,81 @@
+<div class="flex min-h-screen flex-col justify-between bg-[#f4f3ef] px-4 py-8 sm:px-6">
+  <div class="mx-auto my-auto w-full max-w-md space-y-5">
+    <!-- Brand Header -->
+    <div class="text-center">
+      <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-700 text-white shadow-sm">
+        <i class="fa-solid fa-file-lines text-xl"></i>
+      </div>
+      <h1 class="text-2xl font-bold tracking-tight text-ink">E-Kinerja Harian</h1>
+      <p class="mt-1 text-sm text-stone-600">
+        Sistem Laporan Kinerja Harian &amp; Data Dukung PDF
+      </p>
+    </div>
+
+    <!-- Login Card -->
+    <div class="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-sheet">
+      <form @submit.prevent="submitLogin()" class="space-y-4 p-6">
+        <template x-if="loginError">
+          <div class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800" x-text="loginError"></div>
+        </template>
+
+        <div>
+          <label for="login-username" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
+            Username
+          </label>
+          <div class="relative">
+            <i class="fa-regular fa-user pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-stone-400"></i>
+            <input
+              id="login-username"
+              type="text"
+              autocomplete="username"
+              required
+              x-model="loginForm.username"
+              placeholder="Masukkan username Anda"
+              class="w-full rounded-xl border border-stone-300 bg-white py-2.5 pl-10 pr-3.5 text-sm text-ink placeholder:text-stone-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label for="login-password" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
+            Password
+          </label>
+          <div class="relative">
+            <i class="fa-solid fa-lock pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-stone-400"></i>
+            <input
+              id="login-password"
+              :type="loginForm.showPassword ? 'text' : 'password'"
+              autocomplete="current-password"
+              required
+              x-model="loginForm.password"
+              placeholder="Masukkan password"
+              class="w-full rounded-xl border border-stone-300 bg-white py-2.5 pl-10 pr-10 text-sm text-ink placeholder:text-stone-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+            />
+            <button
+              type="button"
+              @click="loginForm.showPassword = !loginForm.showPassword"
+              class="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-stone-400 hover:text-stone-700"
+              :aria-label="loginForm.showPassword ? 'Sembunyikan password' : 'Lihat password'"
+            >
+              <i class="fa-regular" :class="loginForm.showPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          :disabled="loginLoading"
+          class="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <i class="fa-solid" :class="loginLoading ? 'fa-circle-notch fa-spin' : 'fa-right-to-bracket'"></i>
+          <span x-text="loginLoading ? 'Masuk...' : 'Masuk ke Aplikasi'"></span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Identitas Pengembang Wajib -->
+  <footer class="no-print mt-8 text-center text-xs text-stone-400">
+    Dibuat oleh Mazte Projek
+  </footer>
+</div>

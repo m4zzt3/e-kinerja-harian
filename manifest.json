@@ -1,0 +1,29 @@
+{
+  "name": "E-Kinerja Harian — Data Dukung PDF",
+  "short_name": "E-Kinerja",
+  "description": "Aplikasi laporan kinerja harian ASN, lampiran dokumentasi foto, dan export PDF resmi A4/F4 multi-user berbasis Google Sheets.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f3ef",
+  "theme_color": "#195242",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/logo-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/logo-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/logo-192.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

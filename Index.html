@@ -1,0 +1,2474 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>E-Kinerja Harian — Data Dukung Laporan PDF</title>
+  <meta name="description" content="Aplikasi laporan kinerja harian ASN, lampiran dokumentasi foto, dan export PDF resmi A4/F4 multi-user berbasis Google Sheets." />
+  <meta name="theme-color" content="#195242" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/logo-192.png" />
+  <link rel="manifest" href="/manifest.json" />
+
+  <!-- Tailwind CSS v3 Stable (Wajib v3 agar kompatibel penuh di sandbox & Apps Script) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+            serif: ['"Source Serif 4"', 'Georgia', '"Times New Roman"', 'serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6f3',
+              100: '#d7ebe2',
+              200: '#b1d7c7',
+              300: '#81bca6',
+              400: '#4f9c82',
+              500: '#2d7f66',
+              600: '#1f6651',
+              700: '#195242',
+              800: '#164236',
+              900: '#13372d',
+              950: '#0a1f19',
+            },
+            paper: '#fcfbf9',
+            ink: '#181c1a',
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Libraries: SweetAlert2, jsPDF + AutoTable, Alpine.js 3.13.3 -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.13.3/dist/cdn.min.js"></script>
+
+  <?!= include('Stylesheet'); ?>
+</head>
+<body class="bg-[#f4f3ef] text-ink selection:bg-brand-100 selection:text-brand-900">
+  <script>
+    window.__SERVER_DATA__ = <?!= serverData ?>;
+  </script>
+
+  <div x-data="appData()" x-init="init()" x-cloak>
+    <!-- Login View (when unauthenticated) -->
+    <template x-if="!isAuthenticated">
+      <div>
+<div class="flex min-h-screen flex-col justify-between bg-[#f4f3ef] px-4 py-8 sm:px-6">
+  <div class="mx-auto my-auto w-full max-w-md space-y-5">
+    <!-- Brand Header -->
+    <div class="text-center">
+      <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-700 text-white shadow-sm">
+        <i class="fa-solid fa-file-lines text-xl"></i>
+      </div>
+      <h1 class="text-2xl font-bold tracking-tight text-ink">E-Kinerja Harian</h1>
+      <p class="mt-1 text-sm text-stone-600">
+        Sistem Laporan Kinerja Harian &amp; Data Dukung PDF
+      </p>
+    </div>
+
+    <!-- Login Card -->
+    <div class="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-sheet">
+      <form @submit.prevent="submitLogin()" class="space-y-4 p-6">
+        <template x-if="loginError">
+          <div class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800" x-text="loginError"></div>
+        </template>
+
+        <div>
+          <label for="login-username" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
+            Username
+          </label>
+          <div class="relative">
+            <i class="fa-regular fa-user pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-stone-400"></i>
+            <input
+              id="login-username"
+              type="text"
+              autocomplete="username"
+              required
+              x-model="loginForm.username"
+              placeholder="Masukkan username Anda"
+              class="w-full rounded-xl border border-stone-300 bg-white py-2.5 pl-10 pr-3.5 text-sm text-ink placeholder:text-stone-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label for="login-password" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
+            Password
+          </label>
+          <div class="relative">
+            <i class="fa-solid fa-lock pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-stone-400"></i>
+            <input
+              id="login-password"
+              :type="loginForm.showPassword ? 'text' : 'password'"
+              autocomplete="current-password"
+              required
+              x-model="loginForm.password"
+              placeholder="Masukkan password"
+              class="w-full rounded-xl border border-stone-300 bg-white py-2.5 pl-10 pr-10 text-sm text-ink placeholder:text-stone-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+            />
+            <button
+              type="button"
+              @click="loginForm.showPassword = !loginForm.showPassword"
+              class="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-stone-400 hover:text-stone-700"
+              :aria-label="loginForm.showPassword ? 'Sembunyikan password' : 'Lihat password'"
+            >
+              <i class="fa-regular" :class="loginForm.showPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          :disabled="loginLoading"
+          class="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <i class="fa-solid" :class="loginLoading ? 'fa-circle-notch fa-spin' : 'fa-right-to-bracket'"></i>
+          <span x-text="loginLoading ? 'Masuk...' : 'Masuk ke Aplikasi'"></span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Identitas Pengembang Wajib -->
+  <footer class="no-print mt-8 text-center text-xs text-stone-400">
+    Dibuat oleh Mazte Projek
+  </footer>
+</div>
+      </div>
+    </template>
+
+    <!-- Authenticated Main App Shell -->
+    <template x-if="isAuthenticated">
+      <div class="min-h-screen bg-[#f4f3ef] text-ink">
+        <div class="flex min-h-screen w-full">
+          <!-- Desktop Fixed/Sticky Sidebar -->
+<aside class="no-print sticky top-0 hidden h-screen w-64 shrink-0 flex-col justify-between overflow-y-auto border-r border-stone-200/90 bg-white lg:flex">
+  <div class="p-5">
+    <!-- Brand -->
+    <div class="mb-6 flex items-center gap-3">
+      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white shadow-sm">
+        <i class="fa-solid fa-file-lines text-lg"></i>
+      </div>
+      <div class="min-w-0">
+        <p class="truncate text-sm font-bold tracking-tight text-ink">E-Kinerja Harian</p>
+        <p class="truncate text-[11px] text-stone-500">Data Dukung Laporan PDF</p>
+      </div>
+    </div>
+
+    <!-- Quick Add -->
+    <button
+      type="button"
+      @click="openAddActivityModal()"
+      class="mb-5 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 active:scale-[0.99]"
+    >
+      <i class="fa-solid fa-plus text-xs"></i>
+      Catat Kegiatan
+    </button>
+
+    <!-- Navigation -->
+    <p class="mb-2 px-3 text-[10px] font-bold uppercase tracking-wider text-stone-400">Menu Utama</p>
+    <nav class="space-y-1" aria-label="Menu utama">
+      <button
+        type="button"
+        @click="switchTab('daily')"
+        class="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition"
+        :class="activeTab === 'daily' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'"
+      >
+        <i class="fa-solid fa-clipboard-list w-4 text-center" :class="activeTab === 'daily' ? 'text-brand-700' : 'text-stone-400'"></i>
+        <span>Catatan Harian</span>
+      </button>
+
+      <button
+        type="button"
+        @click="switchTab('rhk')"
+        class="flex w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium transition"
+        :class="activeTab === 'rhk' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'"
+      >
+        <span class="flex items-center gap-3">
+          <i class="fa-solid fa-bullseye w-4 text-center" :class="activeTab === 'rhk' ? 'text-brand-700' : 'text-stone-400'"></i>
+          <span>Daftar RHK</span>
+        </span>
+        <template x-if="rhkList.length > 0">
+          <span class="rounded-full bg-stone-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-stone-600" x-text="rhkList.length"></span>
+        </template>
+      </button>
+
+      <button
+        type="button"
+        @click="switchTab('pdf')"
+        class="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition"
+        :class="activeTab === 'pdf' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'"
+      >
+        <i class="fa-solid fa-file-pdf w-4 text-center" :class="activeTab === 'pdf' ? 'text-brand-700' : 'text-stone-400'"></i>
+        <span>Preview &amp; Export PDF</span>
+      </button>
+
+      <template x-if="isSuperAdmin">
+        <button
+          type="button"
+          @click="switchTab('users')"
+          class="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition"
+          :class="activeTab === 'users' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'"
+        >
+          <i class="fa-solid fa-users-gear w-4 text-center" :class="activeTab === 'users' ? 'text-brand-700' : 'text-stone-400'"></i>
+          <span>Kelola Pengguna</span>
+        </button>
+      </template>
+    </nav>
+  </div>
+
+  <!-- Sidebar Footer (Status & Identitas Pengembang Wajib) -->
+  <div class="border-t border-stone-100 px-5 py-4">
+    <div class="mb-2 flex items-center gap-2 text-[11px] font-medium text-stone-500">
+      <span class="inline-block h-2 w-2 rounded-full" :class="backendMode === 'sheets' ? 'bg-brand-500' : 'bg-amber-500'"></span>
+      <span x-text="backendMode === 'sheets' ? 'Status: Online' : 'Status: Mode Lokal'"></span>
+    </div>
+    <p class="text-[11px] font-medium text-stone-400">Dibuat oleh Mazte Projek</p>
+  </div>
+</aside>
+
+          <!-- Main Content Column -->
+          <div class="flex min-w-0 flex-1 flex-col">
+            <!-- Sticky Topbar (Desktop & Mobile) + Top-Right Profile + Super Admin Banner -->
+<!-- Unified Sticky Topbar (Desktop & Mobile) with Top-Right Profile Dropdown -->
+<header class="no-print sticky top-0 z-30 border-b border-stone-200/90 bg-white/95 backdrop-blur">
+  <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+    <!-- Left: Mobile Brand / Desktop Page Context -->
+    <div class="flex min-w-0 items-center gap-2.5">
+      <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-700 text-white lg:hidden">
+        <i class="fa-solid fa-file-lines text-sm"></i>
+      </div>
+      <div class="min-w-0">
+        <p class="truncate text-sm font-bold leading-tight text-ink lg:hidden">E-Kinerja Harian</p>
+        <p class="hidden truncate text-sm font-semibold text-ink lg:block" x-text="activeTab === 'daily' ? 'Catatan Kegiatan Harian' : (activeTab === 'rhk' ? 'Daftar RHK (Rencana Hasil Kerja)' : (activeTab === 'pdf' ? 'Preview & Export PDF' : (activeTab === 'profile' ? 'Profil & Kop Surat' : 'Kelola Pengguna')))"></p>
+        <p class="truncate text-[11px] text-stone-500" x-text="(profile && profile.unitKerja) ? profile.unitKerja : ((profile && profile.instansi) ? profile.instansi : 'Data Dukung Laporan PDF')"></p>
+      </div>
+    </div>
+
+    <!-- Right: Quick Add (mobile) + Profile Dropdown Menu -->
+    <div class="flex shrink-0 items-center gap-2.5">
+      <button
+        type="button"
+        @click="openAddActivityModal()"
+        class="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-800 lg:hidden"
+      >
+        <i class="fa-solid fa-plus text-[10px]"></i>
+        <span>Catat</span>
+      </button>
+
+      <!-- Profile Trigger & Dropdown (Kanan Atas) -->
+      <div class="relative" @click.away="profileMenuOpen = false" @keydown.escape.window="profileMenuOpen = false">
+        <button
+          type="button"
+          @click="profileMenuOpen = !profileMenuOpen"
+          class="flex items-center gap-2.5 rounded-xl border border-stone-200/90 bg-[#f8f7f4] py-1.5 pl-2 pr-2.5 text-left transition hover:border-brand-300 hover:bg-white focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+          aria-label="Menu profil akun"
+          :aria-expanded="profileMenuOpen"
+        >
+          <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-700 text-xs font-bold uppercase text-white">
+            <span x-text="((profile && profile.nama) || sessionUser.nama || 'U').trim().slice(0, 2)"></span>
+          </div>
+          <div class="hidden min-w-0 max-w-[170px] sm:block">
+            <p class="truncate text-xs font-semibold leading-tight text-ink" x-text="(profile && profile.nama && profile.nama.trim()) ? profile.nama : (sessionUser.nama || '-')"></p>
+            <div class="mt-0.5 flex items-center gap-1.5">
+              <span
+                class="inline-flex items-center gap-1 rounded px-1.5 py-0.2 text-[10px] font-bold"
+                :class="isSuperAdmin ? 'bg-brand-100 text-brand-900' : 'bg-stone-200/80 text-stone-700'"
+                x-text="isSuperAdmin ? 'Super Admin' : 'Pegawai'"
+              ></span>
+              <span class="truncate font-mono text-[10px] text-stone-500" x-text="'@' + (sessionUser.username || '')"></span>
+            </div>
+          </div>
+          <i class="fa-solid fa-chevron-down text-[10px] text-stone-400 transition-transform" :class="profileMenuOpen ? 'rotate-180' : ''"></i>
+        </button>
+
+        <!-- Dropdown Panel -->
+        <div
+          x-show="profileMenuOpen"
+          x-transition:enter="transition ease-out duration-150"
+          x-transition:enter-start="opacity-0 scale-95 -translate-y-1"
+          x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+          class="absolute right-0 mt-2 w-64 origin-top-right overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xl"
+        >
+          <div class="border-b border-stone-100 bg-[#f8f7f4] px-4 py-3">
+            <p class="truncate text-sm font-semibold text-ink" x-text="(profile && profile.nama && profile.nama.trim()) ? profile.nama : (sessionUser.nama || '-')"></p>
+            <p class="truncate font-mono text-[11px] text-stone-500" x-text="(profile && profile.nip) ? 'NIP. ' + profile.nip : ('@' + (sessionUser.username || ''))"></p>
+            <div class="mt-2 flex items-center justify-between">
+              <span
+                class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                :class="isSuperAdmin ? 'bg-brand-100 text-brand-900' : 'bg-stone-200 text-stone-700'"
+              >
+                <i x-show="isSuperAdmin" class="fa-solid fa-shield-halved text-[9px]"></i>
+                <span x-text="isSuperAdmin ? 'Super Admin' : 'Pegawai'"></span>
+              </span>
+              <span class="inline-flex items-center gap-1 text-[11px] font-medium text-brand-700">
+                <i class="fa-solid" :class="backendMode === 'sheets' ? 'fa-cloud' : 'fa-hard-drive'"></i>
+                <span x-text="backendMode === 'sheets' ? 'Online' : 'Lokal'"></span>
+              </span>
+            </div>
+          </div>
+
+          <div class="p-1.5">
+            <button
+              type="button"
+              @click="switchTab('profile')"
+              class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-stone-700 transition hover:bg-stone-100 hover:text-ink"
+            >
+              <i class="fa-solid fa-user-gear w-4 text-center text-brand-700"></i>
+              <span>Profil &amp; Kop Surat</span>
+            </button>
+
+            <template x-if="isSuperAdmin">
+              <button
+                type="button"
+                @click="switchTab('users')"
+                class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-stone-700 transition hover:bg-stone-100 hover:text-ink"
+              >
+                <i class="fa-solid fa-users-gear w-4 text-center text-brand-700"></i>
+                <span>Kelola Pengguna</span>
+              </button>
+            </template>
+
+            <div class="my-1 border-t border-stone-100"></div>
+
+            <button
+              type="button"
+              @click="profileMenuOpen = false; logout();"
+              class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-50"
+            >
+              <i class="fa-solid fa-right-from-bracket w-4 text-center"></i>
+              <span>Keluar</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- Super Admin Inspection Banner -->
+<template x-if="isInspectingOtherUser">
+  <div class="no-print border-b border-brand-200 bg-brand-900 px-4 py-2.5 text-xs text-white sm:px-6 lg:px-8">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <i class="fa-solid fa-shield-halved text-brand-300"></i>
+        <span>
+          Super Admin — Sedang membuka dokumen milik
+          <strong x-text="workspaceOwner.nama"></strong>
+          <span class="font-mono text-brand-200" x-text="'(@' + workspaceOwner.username + ')'"></span>
+        </span>
+      </div>
+      <button
+        type="button"
+        @click="inspectUserWorkspace(sessionUser)"
+        class="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-1 font-semibold text-white transition hover:bg-white/25"
+      >
+        <i class="fa-solid fa-arrow-left text-[11px]"></i>
+        Kembali ke Dokumen Saya
+      </button>
+    </div>
+  </div>
+</template>
+
+            <!-- Main Workspace -->
+            <main class="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-10">
+              <!-- Loading (only shown when no cache on first open) -->
+              <template x-if="isLoadingWorkspace && activeTab !== 'users'">
+                <div class="flex min-h-[50vh] flex-col items-center justify-center gap-2 text-stone-500">
+                  <i class="fa-solid fa-circle-notch fa-spin text-2xl text-brand-700"></i>
+                  <p class="text-sm">Memuat data laporan...</p>
+                </div>
+              </template>
+
+              <!-- Load Error -->
+              <template x-if="!isLoadingWorkspace && loadError && activeTab !== 'users'">
+                <div class="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800">
+                  <p class="font-semibold">Gagal memuat ruang dokumen</p>
+                  <p class="mt-1" x-text="loadError"></p>
+                  <button
+                    type="button"
+                    @click="refreshWorkspace(false)"
+                    class="mt-3 inline-flex items-center gap-2 rounded-xl bg-red-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-800"
+                  >
+                    <i class="fa-solid fa-rotate-right"></i>
+                    Coba Lagi
+                  </button>
+                </div>
+              </template>
+
+              <!-- Views (Enter-only transitions per Mazte standard) -->
+              <template x-if="!isLoadingWorkspace && !loadError">
+                <div>
+                  <div
+                    x-show="activeTab === 'daily'"
+                    x-transition:enter="transition ease-out duration-200"
+                    x-transition:enter-start="opacity-0 translate-y-2"
+                    x-transition:enter-end="opacity-100 translate-y-0"
+                  >
+<div class="space-y-5">
+  <!-- Header Row -->
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight text-ink">Catatan Kegiatan Harian</h1>
+      <p class="mt-1 text-sm text-stone-600">
+        Catat aktivitas kerja harian dan lampiran foto untuk data dukung PDF E-Kinerja.
+      </p>
+    </div>
+
+    <button
+      type="button"
+      @click="openAddActivityModal()"
+      class="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 active:scale-[0.99]"
+    >
+      <i class="fa-solid fa-plus text-xs"></i>
+      Tambah Kegiatan
+    </button>
+  </div>
+
+  <!-- Onboarding Banner if profile incomplete -->
+  <template x-if="isProfileIncomplete">
+    <div class="flex flex-col gap-3 rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex items-start gap-3">
+        <i class="fa-solid fa-circle-exclamation mt-0.5 text-lg text-amber-700"></i>
+        <div>
+          <p class="text-sm font-semibold text-amber-950">Profil Pegawai &amp; Atasan belum lengkap</p>
+          <p class="mt-0.5 text-xs text-amber-900/80">
+            Isi Nama, NIP, Jabatan, dan Atasan Langsung satu kali saja agar otomatis terisi di setiap PDF laporan.
+          </p>
+        </div>
+      </div>
+      <button
+        type="button"
+        @click="switchTab('profile')"
+        class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-amber-800 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-amber-900"
+      >
+        <i class="fa-solid fa-user-gear"></i>
+        Lengkapi Profil
+      </button>
+    </div>
+  </template>
+
+  <!-- Real-time Metrics Strip -->
+  <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div class="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-soft">
+      <p class="text-xs font-medium text-stone-500" x-text="dailyFilter.showAllMonths ? 'Total Kegiatan' : 'Kegiatan (' + formatBulanTahun(dailyFilter.month) + ')'"></p>
+      <p class="mt-1.5 font-mono text-2xl font-semibold text-ink" x-text="dailyStats.totalKegiatan"></p>
+    </div>
+    <div class="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-soft">
+      <p class="text-xs font-medium text-stone-500">Hari Kerja Tercatat</p>
+      <p class="mt-1.5 font-mono text-2xl font-semibold text-ink">
+        <span x-text="dailyStats.totalHari"></span>
+        <span class="ml-1 font-sans text-xs font-normal text-stone-500">hari</span>
+      </p>
+    </div>
+    <div class="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-soft">
+      <p class="text-xs font-medium text-stone-500">Total Durasi</p>
+      <p class="mt-1.5 text-xl font-semibold text-ink" x-text="dailyStats.totalMenit > 0 ? formatDurasi(dailyStats.totalMenit) : '0 jam'"></p>
+    </div>
+    <div class="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-soft">
+      <p class="text-xs font-medium text-stone-500">Lampiran Foto</p>
+      <p class="mt-1.5 font-mono text-2xl font-semibold text-brand-700">
+        <span x-text="dailyStats.totalFoto"></span>
+        <span class="ml-1 font-sans text-xs font-normal text-stone-500">foto</span>
+      </p>
+    </div>
+  </div>
+
+  <!-- Filter & Search Bar -->
+  <div class="flex flex-col gap-3 rounded-2xl border border-stone-200/90 bg-white p-3.5 shadow-soft sm:flex-row sm:items-center">
+    <div class="relative flex-1">
+      <i class="fa-solid fa-magnifying-glass pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-stone-400"></i>
+      <input
+        type="text"
+        x-model="dailyFilter.search"
+        placeholder="Cari uraian kegiatan, output, atau RHK..."
+        class="w-full rounded-xl border border-stone-200 bg-stone-50/70 py-2 pl-10 pr-3.5 text-sm text-ink placeholder:text-stone-400 transition focus:border-brand-600 focus:bg-white focus:outline-none"
+      />
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- Click-to-pick Month Button -->
+      <button
+        type="button"
+        :disabled="dailyFilter.showAllMonths"
+        @click="openMonthPicker($event.currentTarget, dailyFilter.month, (m) => { dailyFilter.month = m; dailyFilter.showAllMonths = false; })"
+        class="flex min-w-[168px] items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50/70 px-3 py-2 text-left text-sm text-ink transition hover:border-brand-500 focus:border-brand-600 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+        aria-label="Filter bulan"
+      >
+        <span class="truncate font-medium" x-text="formatBulanTahun(dailyFilter.month)"></span>
+        <i class="fa-regular fa-calendar text-brand-700"></i>
+      </button>
+
+      <button
+        type="button"
+        @click="dailyFilter.showAllMonths = !dailyFilter.showAllMonths"
+        class="rounded-xl border px-3 py-2 text-xs font-semibold transition"
+        :class="dailyFilter.showAllMonths ? 'border-brand-700 bg-brand-700 text-white' : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'"
+        x-text="dailyFilter.showAllMonths ? 'Semua Periode' : 'Tampilkan Semua'"
+      ></button>
+    </div>
+  </div>
+
+  <!-- Empty State -->
+  <template x-if="groupedActivities.length === 0">
+    <div class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-white/80 px-6 py-14 text-center">
+      <div class="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
+        <i class="fa-solid fa-file-lines text-xl"></i>
+      </div>
+      <h2 class="text-base font-semibold text-ink" x-text="activities.length === 0 ? 'Belum ada laporan kegiatan harian' : 'Tidak ada kegiatan yang cocok dengan filter'"></h2>
+      <p class="mt-1 max-w-md text-sm text-stone-500" x-text="activities.length === 0 ? 'Mulai catat kegiatan kerja harian Anda hari ini beserta foto dokumentasinya, lalu cetak menjadi file PDF resmi kapan saja.' : 'Ubah filter bulan, klik Tampilkan Semua, atau hapus kata kunci pencarian untuk melihat kegiatan lainnya.'"></p>
+      <div class="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+        <button
+          type="button"
+          @click="openAddActivityModal()"
+          class="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-800"
+        >
+          <i class="fa-solid fa-plus text-xs"></i>
+          Tambah Kegiatan Pertama
+        </button>
+        <template x-if="activities.length > 0 && !dailyFilter.showAllMonths">
+          <button
+            type="button"
+            @click="dailyFilter.showAllMonths = true; dailyFilter.search = '';"
+            class="rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 transition hover:bg-stone-50"
+          >
+            Lihat Semua Periode
+          </button>
+        </template>
+      </div>
+    </div>
+  </template>
+
+  <!-- Date Groups -->
+  <div class="space-y-5" x-show="groupedActivities.length > 0">
+    <template x-for="group in groupedActivities" :key="group.tanggal">
+      <section class="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-soft">
+        <!-- Date Group Header -->
+        <div class="flex flex-col gap-2.5 border-b border-stone-200/80 bg-[#f8f7f4] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="inline-flex items-center gap-1.5 font-semibold text-ink">
+              <i class="fa-regular fa-calendar text-brand-700"></i>
+              <span x-text="formatHariTanggalIndo(group.tanggal)"></span>
+            </span>
+            <span class="rounded-full bg-stone-200/80 px-2.5 py-0.5 text-xs font-medium text-stone-700" x-text="group.items.length + ' kegiatan'"></span>
+            <template x-if="group.totalMinutes > 0">
+              <span class="inline-flex items-center gap-1 text-xs text-stone-600">
+                <i class="fa-regular fa-clock text-stone-400"></i>
+                <span x-text="formatDurasi(group.totalMinutes)"></span>
+              </span>
+            </template>
+            <template x-if="group.totalPhotos > 0">
+              <span class="inline-flex items-center gap-1 text-xs text-brand-700">
+                <i class="fa-solid fa-camera"></i>
+                <span x-text="group.totalPhotos + ' foto'"></span>
+              </span>
+            </template>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              @click="openAddActivityModal(group.tanggal)"
+              class="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 transition hover:bg-stone-50"
+            >
+              <i class="fa-solid fa-plus text-[10px]"></i>
+              Tambah di tgl ini
+            </button>
+            <button
+              type="button"
+              @click="quickExportDate(group.tanggal)"
+              class="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-800"
+            >
+              <i class="fa-solid fa-file-arrow-down"></i>
+              Preview PDF Hari Ini
+            </button>
+          </div>
+        </div>
+
+        <!-- Activity Rows -->
+        <div class="divide-y divide-stone-100">
+          <template x-for="(item, idx) in group.items" :key="item.id">
+            <div class="flex flex-col gap-3 px-4 py-4 transition hover:bg-stone-50/60 sm:flex-row sm:items-start sm:justify-between">
+              <div class="min-w-0 flex-1 space-y-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="inline-flex h-5 w-5 items-center justify-center rounded-md bg-stone-100 font-mono text-xs font-semibold text-stone-600" x-text="idx + 1"></span>
+                  <template x-if="item.waktuMulai || item.waktuSelesai">
+                    <span class="inline-flex items-center gap-1 rounded-md bg-brand-50 px-2 py-0.5 font-mono text-xs font-medium text-brand-800">
+                      <span x-text="(item.waktuMulai || '--:--') + ' - ' + (item.waktuSelesai || '--:--')"></span>
+                      <template x-if="hitungDurasiMenit(item.waktuMulai, item.waktuSelesai) > 0">
+                        <span class="font-sans text-[11px] text-brand-700/80" x-text="'(' + formatDurasi(hitungDurasiMenit(item.waktuMulai, item.waktuSelesai)) + ')'"></span>
+                      </template>
+                    </span>
+                  </template>
+                  <span class="rounded-md bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700" x-text="item.kuantitas + ' ' + item.satuan"></span>
+                  <template x-if="item.rhk">
+                    <span class="max-w-full truncate rounded-md border border-stone-200 bg-white px-2 py-0.5 text-xs text-stone-600" x-text="'RHK: ' + item.rhk"></span>
+                  </template>
+                </div>
+
+                <p class="whitespace-pre-line text-sm font-medium leading-relaxed text-ink" x-text="item.uraian"></p>
+
+                <template x-if="item.output || item.keterangan">
+                  <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-600">
+                    <template x-if="item.output">
+                      <span><strong class="font-semibold text-stone-700">Output:</strong> <span x-text="item.output"></span></span>
+                    </template>
+                    <template x-if="item.keterangan">
+                      <span><strong class="font-semibold text-stone-700">Ket:</strong> <span x-text="item.keterangan"></span></span>
+                    </template>
+                  </div>
+                </template>
+
+                <template x-if="item.photos && item.photos.length > 0">
+                  <div class="flex flex-wrap gap-2 pt-1">
+                    <template x-for="photo in item.photos" :key="photo.id">
+                      <button
+                        type="button"
+                        @click="openLightbox(photo)"
+                        class="group relative h-14 w-20 overflow-hidden rounded-lg border border-stone-200 bg-stone-100 transition hover:border-brand-600"
+                        :title="photo.caption || 'Lihat dokumentasi'"
+                      >
+                        <img :src="photo.dataUrl" :alt="photo.caption" class="h-full w-full object-cover transition group-hover:scale-105" />
+                      </button>
+                    </template>
+                  </div>
+                </template>
+              </div>
+
+              <!-- Row Actions -->
+              <div class="flex shrink-0 items-center gap-1.5 self-end sm:self-start">
+                <template x-if="confirmDeleteActivityId === item.id">
+                  <div class="flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-2.5 py-1.5">
+                    <span class="text-xs font-medium text-red-800">Hapus?</span>
+                    <button type="button" @click="deleteActivityById(item.id)" class="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700">Ya</button>
+                    <button type="button" @click="confirmDeleteActivityId = null" class="rounded-lg bg-white px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">Batal</button>
+                  </div>
+                </template>
+
+                <template x-if="confirmDeleteActivityId !== item.id">
+                  <div class="flex items-center gap-1">
+                    <button
+                      type="button"
+                      @click="quickExportActivity(item)"
+                      class="inline-flex items-center gap-1 rounded-lg border border-brand-200 bg-brand-50/80 px-2.5 py-1.5 text-xs font-semibold text-brand-800 transition hover:border-brand-300 hover:bg-brand-100"
+                      title="Buat PDF khusus kegiatan ini"
+                    >
+                      <i class="fa-solid fa-file-pdf text-xs text-brand-700"></i>
+                      <span>PDF</span>
+                    </button>
+                    <button type="button" @click="openEditActivityModal(item)" class="rounded-lg p-2 text-stone-500 transition hover:bg-stone-100 hover:text-ink" title="Edit kegiatan">
+                      <i class="fa-solid fa-pen text-xs"></i>
+                    </button>
+                    <button type="button" @click="duplicateActivity(item)" class="rounded-lg p-2 text-stone-500 transition hover:bg-stone-100 hover:text-ink" title="Duplikat ke hari ini">
+                      <i class="fa-regular fa-copy text-xs"></i>
+                    </button>
+                    <button type="button" @click="confirmDeleteActivityId = item.id" class="rounded-lg p-2 text-stone-500 transition hover:bg-red-50 hover:text-red-600" title="Hapus kegiatan">
+                      <i class="fa-regular fa-trash-can text-xs"></i>
+                    </button>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </template>
+        </div>
+      </section>
+    </template>
+  </div>
+</div>
+                  </div>
+
+                  <div
+                    x-show="activeTab === 'rhk'"
+                    x-transition:enter="transition ease-out duration-200"
+                    x-transition:enter-start="opacity-0 translate-y-2"
+                    x-transition:enter-end="opacity-100 translate-y-0"
+                  >
+<div class="space-y-5">
+  <!-- Header -->
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight text-ink">Daftar RHK (Rencana Hasil Kerja)</h1>
+      <p class="mt-1 text-sm text-stone-600">
+        Simpan daftar RHK Anda sekali saja di sini agar tinggal pilih lewat dropdown saat mencatat kegiatan harian.
+      </p>
+    </div>
+
+    <template x-if="unregisteredPastRhks.length > 0">
+      <button
+        type="button"
+        :disabled="isSavingRhk"
+        @click="importPastRhks()"
+        class="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2 text-xs font-semibold text-brand-800 transition hover:bg-brand-100 disabled:opacity-60"
+      >
+        <i class="fa-solid fa-file-import"></i>
+        <span>Impor <span x-text="unregisteredPastRhks.length"></span> RHK dari Catatan Terdahulu</span>
+      </button>
+    </template>
+  </div>
+
+  <!-- Form Tambah / Edit RHK -->
+  <section class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft">
+    <div class="mb-4 flex items-center justify-between gap-2 border-b border-stone-100 pb-3">
+      <div class="flex items-center gap-2">
+        <i class="fa-solid fa-bullseye text-brand-700"></i>
+        <h2 class="text-base font-semibold text-ink" x-text="rhkForm.id ? 'Edit RHK' : 'Tambah RHK Baru'"></h2>
+      </div>
+      <template x-if="rhkForm.id">
+        <button type="button" @click="cancelEditRhk()" class="text-xs font-medium text-stone-500 hover:text-ink">
+          Batal Edit
+        </button>
+      </template>
+    </div>
+
+    <form @submit.prevent="submitRhkForm()" class="space-y-4">
+      <div>
+        <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
+          Nama / Uraian RHK <span class="text-red-600">*</span>
+        </label>
+        <input
+          type="text"
+          required
+          x-model="rhkForm.judul"
+          placeholder="Contoh: Terlaksananya monitoring kebersihan dan pemeliharaan ruang pelayanan"
+          class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-stone-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+        />
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-12">
+        <div class="sm:col-span-8">
+          <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
+            Indikator Kinerja / Catatan <span class="font-normal normal-case text-stone-400">(opsional)</span>
+          </label>
+          <input
+            type="text"
+            x-model="rhkForm.indikator"
+            placeholder="Contoh: Persentase ruang kerja bersih dan siap pelayanan"
+            class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-stone-400 focus:border-brand-600 focus:outline-none"
+          />
+        </div>
+
+        <div class="sm:col-span-4">
+          <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
+            Satuan Default <span class="font-normal normal-case text-stone-400">(opsional)</span>
+          </label>
+          <input
+            type="text"
+            list="rhk-satuan-options"
+            x-model="rhkForm.satuanDefault"
+            placeholder="Contoh: Laporan / Kegiatan"
+            class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-stone-400 focus:border-brand-600 focus:outline-none"
+          />
+          <datalist id="rhk-satuan-options">
+            <template x-for="opt in satuanOptions" :key="opt">
+              <option :value="opt"></option>
+            </template>
+          </datalist>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2">
+        <template x-if="rhkForm.id">
+          <button
+            type="button"
+            @click="cancelEditRhk()"
+            class="rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+          >
+            Batal
+          </button>
+        </template>
+        <button
+          type="submit"
+          :disabled="isSavingRhk"
+          class="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:opacity-60"
+        >
+          <i class="fa-solid" :class="isSavingRhk ? 'fa-circle-notch fa-spin' : (rhkForm.id ? 'fa-floppy-disk' : 'fa-plus')"></i>
+          <span x-text="isSavingRhk ? 'Menyimpan...' : (rhkForm.id ? 'Simpan Perubahan' : 'Tambahkan ke Daftar RHK')"></span>
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Empty State -->
+  <template x-if="rhkList.length === 0">
+    <div class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-white/80 px-6 py-12 text-center">
+      <div class="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
+        <i class="fa-solid fa-bullseye text-xl"></i>
+      </div>
+      <h2 class="text-base font-semibold text-ink">Daftar RHK masih kosong</h2>
+      <p class="mt-1 max-w-md text-sm text-stone-500">
+        Tambahkan Rencana Hasil Kerja Anda pada form di atas. Setelah tersimpan, semua RHK otomatis muncul sebagai pilihan dropdown di form Catat Kegiatan.
+      </p>
+    </div>
+  </template>
+
+  <!-- List RHK -->
+  <template x-if="rhkList.length > 0">
+    <section class="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-soft">
+      <div class="flex items-center justify-between border-b border-stone-100 bg-[#f8f7f4] px-5 py-3">
+        <span class="text-xs font-semibold uppercase tracking-wide text-stone-600">
+          RHK Tersimpan (<span class="font-mono text-ink" x-text="rhkList.length"></span>)
+        </span>
+        <span class="text-[11px] text-stone-500">Tersedia langsung di dropdown Catat Kegiatan</span>
+      </div>
+
+      <div class="divide-y divide-stone-100">
+        <template x-for="(item, idx) in rhkList" :key="item.id">
+          <div class="flex flex-col gap-3 px-5 py-4 transition hover:bg-stone-50/60 sm:flex-row sm:items-start sm:justify-between">
+            <div class="flex min-w-0 items-start gap-3">
+              <span class="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-brand-50 font-mono text-xs font-bold text-brand-800" x-text="idx + 1"></span>
+              <div class="min-w-0">
+                <p class="text-sm font-semibold leading-snug text-ink" x-text="item.judul"></p>
+                <template x-if="item.indikator">
+                  <p class="mt-1 text-xs text-stone-600" x-text="'Indikator: ' + item.indikator"></p>
+                </template>
+                <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                  <span class="rounded-md bg-stone-100 px-2 py-0.5 font-medium text-stone-700">
+                    <span class="font-mono font-semibold text-ink" x-text="rhkUsageCounts[item.judul.trim().toLowerCase()] || 0"></span>
+                    kegiatan tercatat
+                  </span>
+                  <template x-if="item.satuanDefault">
+                    <span class="rounded-md bg-brand-50 px-2 py-0.5 font-medium text-brand-800" x-text="'Satuan default: ' + item.satuanDefault"></span>
+                  </template>
+                </div>
+              </div>
+            </div>
+
+            <!-- Actions -->
+            <div class="flex shrink-0 items-center gap-1.5 self-end sm:self-start">
+              <template x-if="confirmDeleteRhkId === item.id">
+                <div class="flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-2.5 py-1.5">
+                  <span class="text-xs font-medium text-red-800">Hapus?</span>
+                  <button type="button" @click="deleteRhkItem(item.id)" class="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700">Ya</button>
+                  <button type="button" @click="confirmDeleteRhkId = null" class="rounded-lg bg-white px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">Batal</button>
+                </div>
+              </template>
+              <template x-if="confirmDeleteRhkId !== item.id">
+                <div class="flex items-center gap-1">
+                  <button type="button" @click="editRhkItem(item)" class="rounded-lg p-2 text-stone-500 transition hover:bg-stone-100 hover:text-ink" title="Edit RHK">
+                    <i class="fa-solid fa-pen text-xs"></i>
+                  </button>
+                  <button type="button" @click="confirmDeleteRhkId = item.id" class="rounded-lg p-2 text-stone-500 transition hover:bg-red-50 hover:text-red-600" title="Hapus RHK">
+                    <i class="fa-regular fa-trash-can text-xs"></i>
+                  </button>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
+    </section>
+  </template>
+</div>
+                  </div>
+
+                  <div
+                    x-show="activeTab === 'pdf'"
+                    x-transition:enter="transition ease-out duration-200"
+                    x-transition:enter-start="opacity-0 translate-y-2"
+                    x-transition:enter-end="opacity-100 translate-y-0"
+                  >
+<div class="space-y-5">
+  <!-- Header -->
+  <div class="no-print flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight text-ink">Preview &amp; Export PDF E-Kinerja</h1>
+      <p class="mt-1 text-sm text-stone-600">
+        Pilih laporan 1 hari atau rekap periode, periksa tata letak dokumen, lalu unduh file
+        <span class="font-mono font-medium text-ink">.pdf</span> siap unggah.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        :disabled="filteredReport.activities.length === 0"
+        @click="window.print()"
+        class="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <i class="fa-solid fa-print text-xs"></i>
+        Cetak
+      </button>
+      <button
+        type="button"
+        :disabled="filteredReport.activities.length === 0 || isExportingPdf"
+        @click="downloadPdfReport()"
+        class="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <i class="fa-solid" :class="isExportingPdf ? 'fa-circle-notch fa-spin' : 'fa-file-arrow-down'"></i>
+        <span x-text="isExportingPdf ? 'Membuat PDF...' : 'Unduh PDF (.pdf)'"></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Export Controls Card -->
+  <div class="no-print rounded-2xl border border-stone-200/90 bg-white p-4 shadow-soft">
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <!-- Mode + Click-to-pick Dates -->
+      <div class="space-y-3 lg:col-span-7">
+        <div class="grid grid-cols-2 gap-1 rounded-xl bg-stone-100 p-1 sm:flex sm:flex-wrap sm:items-center">
+          <button
+            type="button"
+            @click="selectSingleActivityMode()"
+            class="flex-1 rounded-lg px-2.5 py-2 text-xs font-semibold transition"
+            :class="exportSelection.mode === 'single-activity' ? 'bg-white text-brand-800 shadow-sm' : 'text-stone-600 hover:text-ink'"
+          >
+            Per Kegiatan
+          </button>
+          <button
+            type="button"
+            @click="exportSelection.mode = 'single-day'; lastExportResult = null;"
+            class="flex-1 rounded-lg px-2.5 py-2 text-xs font-semibold transition"
+            :class="exportSelection.mode === 'single-day' ? 'bg-white text-brand-800 shadow-sm' : 'text-stone-600 hover:text-ink'"
+          >
+            1 Hari
+          </button>
+          <button
+            type="button"
+            @click="exportSelection.mode = 'date-range'; lastExportResult = null;"
+            class="flex-1 rounded-lg px-2.5 py-2 text-xs font-semibold transition"
+            :class="exportSelection.mode === 'date-range' ? 'bg-white text-brand-800 shadow-sm' : 'text-stone-600 hover:text-ink'"
+          >
+            Rentang Tanggal
+          </button>
+          <button
+            type="button"
+            @click="exportSelection.mode = 'monthly'; lastExportResult = null;"
+            class="flex-1 rounded-lg px-2.5 py-2 text-xs font-semibold transition"
+            :class="exportSelection.mode === 'monthly' ? 'bg-white text-brand-800 shadow-sm' : 'text-stone-600 hover:text-ink'"
+          >
+            Rekap Bulanan
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <!-- Single Activity Selector -->
+          <template x-if="exportSelection.mode === 'single-activity'">
+            <div class="sm:col-span-2">
+              <label class="mb-1 block text-xs font-semibold text-stone-600">Pilih Kegiatan</label>
+              <select
+                x-model="exportSelection.activityId"
+                @change="onSingleActivitySelectChange()"
+                aria-label="Pilih kegiatan untuk PDF"
+                class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none"
+              >
+                <template x-if="activities.length === 0">
+                  <option value="">Belum ada kegiatan tercatat</option>
+                </template>
+                <template x-for="act in activities" :key="act.id">
+                  <option
+                    :value="act.id"
+                    :selected="act.id === exportSelection.activityId"
+                    x-text="formatTanggalPendek(act.tanggal) + (act.waktuMulai ? ' (' + act.waktuMulai + ') ' : ' ') + '— ' + (act.uraian || '').slice(0, 65) + ((act.uraian || '').length > 65 ? '...' : '')"
+                  ></option>
+                </template>
+              </select>
+            </div>
+          </template>
+
+          <!-- Single Day -->
+          <template x-if="exportSelection.mode === 'single-day'">
+            <div class="sm:col-span-2">
+              <label class="mb-1 block text-xs font-semibold text-stone-600">Tanggal Laporan</label>
+              <button
+                type="button"
+                @click="openDatePicker($event.currentTarget, exportSelection.singleDate, (d) => { exportSelection.singleDate = d; exportSelection.tanggalTandaTangan = d; })"
+                class="flex w-full items-center justify-between gap-2 rounded-xl border border-stone-300 bg-white px-3 py-2 text-left text-sm text-ink transition hover:border-brand-500 focus:border-brand-600 focus:outline-none"
+              >
+                <span class="truncate font-medium" x-text="formatTanggalIndo(exportSelection.singleDate)"></span>
+                <i class="fa-regular fa-calendar text-brand-700"></i>
+              </button>
+            </div>
+          </template>
+
+          <!-- Date Range -->
+          <template x-if="exportSelection.mode === 'date-range'">
+            <div class="grid grid-cols-2 gap-3 sm:col-span-2">
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-stone-600">Dari Tanggal</label>
+                <button
+                  type="button"
+                  @click="openDatePicker($event.currentTarget, exportSelection.startDate, (d) => { exportSelection.startDate = d; })"
+                  class="flex w-full items-center justify-between gap-2 rounded-xl border border-stone-300 bg-white px-3 py-2 text-left text-sm text-ink transition hover:border-brand-500"
+                >
+                  <span class="truncate font-medium" x-text="formatTanggalIndo(exportSelection.startDate)"></span>
+                  <i class="fa-regular fa-calendar text-brand-700"></i>
+                </button>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-stone-600">Sampai Tanggal</label>
+                <button
+                  type="button"
+                  @click="openDatePicker($event.currentTarget, exportSelection.endDate, (d) => { exportSelection.endDate = d; })"
+                  class="flex w-full items-center justify-between gap-2 rounded-xl border border-stone-300 bg-white px-3 py-2 text-left text-sm text-ink transition hover:border-brand-500"
+                >
+                  <span class="truncate font-medium" x-text="formatTanggalIndo(exportSelection.endDate)"></span>
+                  <i class="fa-regular fa-calendar text-brand-700"></i>
+                </button>
+              </div>
+            </div>
+          </template>
+
+          <!-- Monthly -->
+          <template x-if="exportSelection.mode === 'monthly'">
+            <div class="sm:col-span-2">
+              <label class="mb-1 block text-xs font-semibold text-stone-600">Pilih Bulan</label>
+              <button
+                type="button"
+                @click="openMonthPicker($event.currentTarget, exportSelection.month, (m) => { exportSelection.month = m; })"
+                class="flex w-full items-center justify-between gap-2 rounded-xl border border-stone-300 bg-white px-3 py-2 text-left text-sm text-ink transition hover:border-brand-500"
+              >
+                <span class="truncate font-medium" x-text="formatBulanTahun(exportSelection.month)"></span>
+                <i class="fa-regular fa-calendar text-brand-700"></i>
+              </button>
+            </div>
+          </template>
+
+          <!-- Tanggal Tanda Tangan -->
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-stone-600">Tanggal Tanda Tangan</label>
+            <button
+              type="button"
+              @click="openDatePicker($event.currentTarget, exportSelection.tanggalTandaTangan, (d) => { exportSelection.tanggalTandaTangan = d; })"
+              class="flex w-full items-center justify-between gap-2 rounded-xl border border-stone-300 bg-white px-3 py-2 text-left text-sm text-ink transition hover:border-brand-500"
+            >
+              <span class="truncate font-medium" x-text="formatTanggalIndo(exportSelection.tanggalTandaTangan)"></span>
+              <i class="fa-regular fa-calendar text-brand-700"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Format Toggles -->
+      <div class="space-y-3 border-t border-stone-200 pt-3 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
+        <div class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-stone-500">
+          <i class="fa-solid fa-sliders"></i>
+          Format Kertas &amp; Elemen
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <select
+            x-model="profile.paperSize"
+            @change="quickSaveProfile()"
+            aria-label="Ukuran kertas"
+            class="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-ink focus:border-brand-600 focus:outline-none"
+          >
+            <option value="a4">Kertas A4 (210 × 297 mm)</option>
+            <option value="f4">Kertas F4 / Folio (215 × 330 mm)</option>
+          </select>
+
+          <select
+            x-model="profile.fontFamily"
+            @change="quickSaveProfile()"
+            aria-label="Jenis font PDF"
+            class="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-ink focus:border-brand-600 focus:outline-none"
+          >
+            <option value="times">Times New Roman (Resmi)</option>
+            <option value="helvetica">Arial / Helvetica (Bersih)</option>
+          </select>
+        </div>
+
+        <div class="flex flex-wrap gap-x-4 gap-y-2 text-xs text-stone-700">
+          <label class="inline-flex cursor-pointer items-center gap-1.5">
+            <input type="checkbox" x-model="profile.tampilkanKop" @change="quickSaveProfile()" class="h-3.5 w-3.5 rounded border-stone-300 accent-brand-700" />
+            Kop Surat
+          </label>
+          <label class="inline-flex cursor-pointer items-center gap-1.5">
+            <input type="checkbox" x-model="profile.tampilkanKolomRhk" @change="quickSaveProfile()" class="h-3.5 w-3.5 rounded border-stone-300 accent-brand-700" />
+            Kolom RHK
+          </label>
+          <label class="inline-flex cursor-pointer items-center gap-1.5">
+            <input type="checkbox" x-model="profile.tampilkanTtd" @change="quickSaveProfile()" class="h-3.5 w-3.5 rounded border-stone-300 accent-brand-700" />
+            Tanda Tangan
+          </label>
+          <label class="inline-flex cursor-pointer items-center gap-1.5">
+            <input type="checkbox" x-model="profile.tampilkanLampiranFoto" @change="quickSaveProfile()" class="h-3.5 w-3.5 rounded border-stone-300 accent-brand-700" />
+            <span>Lampiran Foto (<span x-text="filteredReport.totalPhotos"></span>)</span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Export Result Feedback -->
+    <template x-if="exportError">
+      <div class="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800" x-text="exportError"></div>
+    </template>
+
+    <template x-if="lastExportResult">
+      <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs text-brand-900">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-circle-check text-brand-700"></i>
+          <span>
+            Berhasil mengunduh <strong class="font-mono" x-text="lastExportResult.fileName"></strong>
+            (<span x-text="lastExportResult.pageCount"></span> halaman,
+            <span x-text="lastExportResult.sizeKb >= 1024 ? (lastExportResult.sizeKb / 1024).toFixed(2) + ' MB' : lastExportResult.sizeKb + ' KB'"></span>)
+          </span>
+        </div>
+        <template x-if="lastExportResult.sizeKb > 2048">
+          <span class="inline-flex items-center gap-1 font-medium text-amber-800">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+            Di atas 2 MB — cek batas ukuran unggah portal E-Kinerja
+          </span>
+        </template>
+      </div>
+    </template>
+  </div>
+
+  <!-- Empty Preview -->
+  <template x-if="filteredReport.activities.length === 0">
+    <div class="no-print flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-white/80 px-6 py-16 text-center">
+      <i class="fa-regular fa-file-lines mb-3 text-3xl text-stone-400"></i>
+      <h2 class="text-base font-semibold text-ink">Tidak ada kegiatan pada periode ini</h2>
+      <p class="mt-1 max-w-md text-sm text-stone-500">
+        Belum ada catatan kegiatan untuk <strong x-text="filteredReport.periodValue"></strong>. Pilih tanggal/periode lain atau tambahkan kegiatan terlebih dahulu.
+      </p>
+      <button
+        type="button"
+        @click="switchTab('daily')"
+        class="mt-4 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-800"
+      >
+        Kembali ke Catatan Harian
+      </button>
+    </div>
+  </template>
+
+  <!-- Live Paper Preview -->
+  <template x-if="filteredReport.activities.length > 0">
+    <div class="overflow-x-auto pb-4">
+      <article
+        class="print-sheet mx-auto w-full min-w-[640px] max-w-[820px] rounded-xl border border-stone-200 bg-white p-8 text-[#141716] shadow-sheet sm:p-12"
+        :class="profile.fontFamily === 'helvetica' ? 'paper-doc-helvetica' : 'paper-doc-times'"
+      >
+        <!-- KOP SURAT -->
+        <template x-if="hasKopContent">
+          <header class="mb-5 border-b-[3px] border-double border-black pb-3">
+            <div class="flex items-center gap-4">
+              <template x-if="profile.logoDataUrl">
+                <div class="flex h-20 w-20 shrink-0 items-center justify-center">
+                  <img :src="profile.logoDataUrl" alt="Logo Instansi" class="max-h-20 max-w-20 object-contain" />
+                </div>
+              </template>
+              <div class="flex-1 text-center">
+                <template x-if="profile.kopBaris1 && profile.kopBaris1.trim()">
+                  <p class="text-sm font-bold uppercase tracking-wide" x-text="profile.kopBaris1"></p>
+                </template>
+                <template x-if="profile.kopBaris2 && profile.kopBaris2.trim()">
+                  <p
+                    class="font-bold uppercase tracking-wide"
+                    :class="profile.kopBaris3 && profile.kopBaris3.trim() ? 'text-[15px]' : 'text-base'"
+                    x-text="profile.kopBaris2"
+                  ></p>
+                </template>
+                <template x-if="profile.kopBaris3 && profile.kopBaris3.trim()">
+                  <p class="text-base font-bold uppercase tracking-wide" x-text="profile.kopBaris3"></p>
+                </template>
+                <template x-if="profile.kopAlamat && profile.kopAlamat.trim()">
+                  <p class="mt-0.5 text-[11px] text-stone-700" x-text="profile.kopAlamat"></p>
+                </template>
+              </div>
+            </div>
+          </header>
+        </template>
+
+        <!-- JUDUL -->
+        <div class="mb-5 text-center">
+          <h2 class="text-base font-bold uppercase tracking-wide" x-text="pdfDocumentTitle"></h2>
+          <p class="mt-1 text-xs text-stone-700" x-text="filteredReport.periodLabel + ': ' + filteredReport.periodValue"></p>
+        </div>
+
+        <!-- IDENTITAS PEGAWAI -->
+        <table class="mb-5 w-full text-xs leading-relaxed">
+          <tbody>
+            <tr>
+              <td class="w-36 py-0.5 font-bold">Nama</td>
+              <td class="w-3 py-0.5">:</td>
+              <td class="py-0.5" x-text="(profile.nama || '').trim() || '-'"></td>
+            </tr>
+            <tr>
+              <td class="py-0.5 font-bold">NIP</td>
+              <td class="py-0.5">:</td>
+              <td class="py-0.5" x-text="(profile.nip || '').trim() || '-'"></td>
+            </tr>
+            <template x-if="profile.pangkatGolongan && profile.pangkatGolongan.trim()">
+              <tr>
+                <td class="py-0.5 font-bold">Pangkat / Gol.</td>
+                <td class="py-0.5">:</td>
+                <td class="py-0.5" x-text="profile.pangkatGolongan"></td>
+              </tr>
+            </template>
+            <tr>
+              <td class="py-0.5 font-bold">Jabatan</td>
+              <td class="py-0.5">:</td>
+              <td class="py-0.5" x-text="(profile.jabatan || '').trim() || '-'"></td>
+            </tr>
+            <template x-if="profile.unitKerja && profile.unitKerja.trim()">
+              <tr>
+                <td class="py-0.5 font-bold">Unit Kerja</td>
+                <td class="py-0.5">:</td>
+                <td class="py-0.5" x-text="profile.unitKerja"></td>
+              </tr>
+            </template>
+            <template x-if="profile.instansi && profile.instansi.trim()">
+              <tr>
+                <td class="py-0.5 font-bold">Instansi</td>
+                <td class="py-0.5">:</td>
+                <td class="py-0.5" x-text="profile.instansi"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+
+        <!-- TABEL KEGIATAN -->
+        <table class="w-full border-collapse border border-stone-600 text-[11.5px] leading-snug">
+          <thead>
+            <tr class="bg-[#e8efec] text-[#12241e]">
+              <th class="w-9 border border-stone-600 px-2 py-2 text-center font-bold">No</th>
+              <th class="w-24 border border-stone-600 px-2 py-2 text-center font-bold" x-text="filteredReport.isMultiDay ? 'Tanggal & Waktu' : 'Waktu'"></th>
+              <template x-if="profile.tampilkanKolomRhk">
+                <th class="w-32 border border-stone-600 px-2 py-2 text-center font-bold">RHK / Indikator</th>
+              </template>
+              <th class="border border-stone-600 px-2 py-2 text-center font-bold">Uraian Kegiatan</th>
+              <th class="w-32 border border-stone-600 px-2 py-2 text-center font-bold">Output / Hasil</th>
+              <th class="w-20 border border-stone-600 px-2 py-2 text-center font-bold">Vol.</th>
+              <th class="w-24 border border-stone-600 px-2 py-2 text-center font-bold">Ket.</th>
+            </tr>
+          </thead>
+          <tbody>
+            <template x-for="(item, idx) in filteredReport.activities" :key="item.id">
+              <tr class="align-top">
+                <td class="border border-stone-500 px-2 py-1.5 text-center" x-text="idx + 1"></td>
+                <td class="border border-stone-500 px-2 py-1.5 text-center">
+                  <template x-if="filteredReport.isMultiDay">
+                    <div class="font-semibold" x-text="formatTanggalPendek(item.tanggal)"></div>
+                  </template>
+                  <div x-text="(item.waktuMulai && item.waktuSelesai) ? (item.waktuMulai + ' - ' + item.waktuSelesai) : (item.waktuMulai || '-')"></div>
+                </td>
+                <template x-if="profile.tampilkanKolomRhk">
+                  <td class="border border-stone-500 px-2 py-1.5" x-text="item.rhk || '-'"></td>
+                </template>
+                <td class="whitespace-pre-line border border-stone-500 px-2 py-1.5" x-text="item.uraian"></td>
+                <td class="border border-stone-500 px-2 py-1.5" x-text="item.output || '-'"></td>
+                <td class="border border-stone-500 px-2 py-1.5 text-center" x-text="item.kuantitas + ' ' + item.satuan"></td>
+                <td class="border border-stone-500 px-2 py-1.5">
+                  <div x-text="item.keterangan || ((!item.photos || item.photos.length === 0) ? '-' : '')"></div>
+                  <template x-if="item.photos && item.photos.length > 0">
+                    <div class="text-[10.5px] italic text-stone-600" x-text="'(' + item.photos.length + ' foto)'"></div>
+                  </template>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+
+        <!-- RINGKASAN BAWAH TABEL -->
+        <p class="mt-2.5 text-[11px] italic text-stone-600" x-text="pdfSummaryLine"></p>
+
+        <!-- BLOK TANDA TANGAN -->
+        <template x-if="profile.tampilkanTtd">
+          <div class="print-avoid-break mt-9 grid grid-cols-2 gap-8 text-center text-xs">
+            <div class="flex flex-col items-center">
+              <p>Mengetahui,</p>
+              <p x-text="(profile.jabatanAtasan || '').trim() || 'Atasan Langsung,'"></p>
+              <div class="my-2 flex h-16 items-center justify-center">
+                <template x-if="profile.ttdAtasanDataUrl">
+                  <img :src="profile.ttdAtasanDataUrl" alt="Tanda tangan atasan" class="max-h-16 max-w-[140px] object-contain" />
+                </template>
+              </div>
+              <p class="font-bold underline" x-text="(profile.namaAtasan || '').trim() || '........................................'"></p>
+              <p class="mt-0.5" x-text="(profile.nipAtasan || '').trim() ? 'NIP. ' + profile.nipAtasan : 'NIP. -'"></p>
+            </div>
+
+            <div class="flex flex-col items-center">
+              <p x-text="pdfTempatTanggal"></p>
+              <p>Pegawai yang Melaporkan,</p>
+              <div class="my-2 flex h-16 items-center justify-center">
+                <template x-if="profile.ttdPegawaiDataUrl">
+                  <img :src="profile.ttdPegawaiDataUrl" alt="Tanda tangan pegawai" class="max-h-16 max-w-[140px] object-contain" />
+                </template>
+              </div>
+              <p class="font-bold underline" x-text="(profile.nama || '').trim() || '........................................'"></p>
+              <p class="mt-0.5" x-text="(profile.nip || '').trim() ? 'NIP. ' + profile.nip : 'NIP. -'"></p>
+            </div>
+          </div>
+        </template>
+
+        <!-- LAMPIRAN DOKUMENTASI FOTO -->
+        <template x-if="flatReportPhotos.length > 0">
+          <div class="print-break-before mt-10 border-t-2 border-dashed border-stone-300 pt-8">
+            <div class="mb-4 border-b border-stone-300 pb-2 text-center">
+              <h3 class="text-sm font-bold uppercase tracking-wide">LAMPIRAN DOKUMENTASI KEGIATAN</h3>
+              <p class="mt-0.5 text-[11px] text-stone-600" x-text="filteredReport.periodLabel + ': ' + filteredReport.periodValue"></p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+              <template x-for="item in flatReportPhotos" :key="item.id">
+                <figure class="print-avoid-break overflow-hidden rounded-md border border-stone-300 bg-stone-50/70 p-2">
+                  <div class="flex h-44 w-full items-center justify-center overflow-hidden bg-stone-200/70">
+                    <img :src="item.dataUrl" :alt="item.caption" class="max-h-full max-w-full object-contain" />
+                  </div>
+                  <figcaption class="mt-2 text-[11px] leading-snug">
+                    <div class="font-bold text-brand-800" x-text="'Kegiatan #' + item.activityIndex + ' • ' + formatTanggalPendek(item.tanggal)"></div>
+                    <div class="mt-0.5 line-clamp-2 text-stone-800" x-text="item.caption || item.uraian"></div>
+                  </figcaption>
+                </figure>
+              </template>
+            </div>
+          </div>
+        </template>
+      </article>
+    </div>
+  </template>
+</div>
+                  </div>
+
+                  <div
+                    x-show="activeTab === 'profile'"
+                    x-transition:enter="transition ease-out duration-200"
+                    x-transition:enter-start="opacity-0 translate-y-2"
+                    x-transition:enter-end="opacity-100 translate-y-0"
+                  >
+<div class="space-y-6">
+  <div>
+    <h1 class="text-2xl font-bold tracking-tight text-ink">Profil Pegawai, Kop Surat &amp; Backup</h1>
+    <p class="mt-1 text-sm text-stone-600">
+      Data profil tersimpan otomatis sehingga Anda tidak perlu mengetik ulang setiap membuat laporan.
+    </p>
+  </div>
+
+  <form @submit.prevent="submitProfile()" class="space-y-5">
+    <!-- 1. IDENTITAS PEGAWAI -->
+    <section class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft">
+      <div class="mb-4 flex items-center gap-2 border-b border-stone-100 pb-3">
+        <i class="fa-regular fa-user text-brand-700"></i>
+        <h2 class="text-base font-semibold text-ink">Identitas Pegawai</h2>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Nama Lengkap &amp; Gelar</label>
+          <input type="text" x-model="profileForm.nama" placeholder="Contoh: Budi Santoso, S.Kom." class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">NIP / NI PPPK</label>
+          <input type="text" x-model="profileForm.nip" placeholder="Contoh: 19900512 201903 1 004" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 font-mono text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Pangkat / Golongan Ruang</label>
+          <input type="text" x-model="profileForm.pangkatGolongan" placeholder="Contoh: Penata Muda Tk. I / III.b" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Jabatan</label>
+          <input type="text" x-model="profileForm.jabatan" placeholder="Contoh: Pranata Komputer Ahli Pertama" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Unit Kerja / Bidang / Seksi</label>
+          <input type="text" x-model="profileForm.unitKerja" placeholder="Contoh: Bidang Aplikasi Informatika" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Instansi / OPD</label>
+          <input type="text" x-model="profileForm.instansi" placeholder="Contoh: Dinas Komunikasi dan Informatika" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Kota / Kabupaten (untuk tempat tanda tangan)</label>
+          <input type="text" x-model="profileForm.kota" placeholder="Contoh: Bandung" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+
+        <!-- TTD Pegawai -->
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">
+            Scan Tanda Tangan Pegawai <span class="font-normal text-stone-400">(opsional, PNG transparan)</span>
+          </label>
+          <div class="flex items-center gap-3">
+            <input type="file" accept="image/*" x-ref="ttdPegawaiInput" @change="uploadProfileAsset($event, 'ttdPegawaiDataUrl')" class="hidden" />
+            <template x-if="profileForm.ttdPegawaiDataUrl">
+              <div class="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5">
+                <img :src="profileForm.ttdPegawaiDataUrl" alt="TTD Pegawai" class="h-9 max-w-[110px] object-contain" />
+                <button type="button" @click="profileForm.ttdPegawaiDataUrl = ''" class="rounded-lg p-1.5 text-stone-500 hover:bg-red-50 hover:text-red-600" title="Hapus tanda tangan">
+                  <i class="fa-regular fa-trash-can text-xs"></i>
+                </button>
+              </div>
+            </template>
+            <template x-if="!profileForm.ttdPegawaiDataUrl">
+              <button type="button" @click="$refs.ttdPegawaiInput.click()" class="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2 text-xs font-medium text-stone-700 transition hover:bg-stone-100">
+                <i class="fa-regular fa-image text-brand-700"></i>
+                Unggah Gambar TTD
+              </button>
+            </template>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. ATASAN LANGSUNG -->
+    <section class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft">
+      <div class="mb-4 flex items-center gap-2 border-b border-stone-100 pb-3">
+        <i class="fa-solid fa-user-check text-brand-700"></i>
+        <h2 class="text-base font-semibold text-ink">Atasan Langsung / Pejabat Penilai</h2>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Nama Atasan Langsung</label>
+          <input type="text" x-model="profileForm.namaAtasan" placeholder="Contoh: Dra. Siti Rahmawati, M.Si." class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">NIP Atasan Langsung</label>
+          <input type="text" x-model="profileForm.nipAtasan" placeholder="Contoh: 19780321 200501 2 009" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 font-mono text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Jabatan Atasan Langsung</label>
+          <input type="text" x-model="profileForm.jabatanAtasan" placeholder="Contoh: Kepala Bidang Aplikasi Informatika" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">
+            Scan Tanda Tangan Atasan <span class="font-normal text-stone-400">(opsional)</span>
+          </label>
+          <div class="flex items-center gap-3">
+            <input type="file" accept="image/*" x-ref="ttdAtasanInput" @change="uploadProfileAsset($event, 'ttdAtasanDataUrl')" class="hidden" />
+            <template x-if="profileForm.ttdAtasanDataUrl">
+              <div class="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5">
+                <img :src="profileForm.ttdAtasanDataUrl" alt="TTD Atasan" class="h-9 max-w-[110px] object-contain" />
+                <button type="button" @click="profileForm.ttdAtasanDataUrl = ''" class="rounded-lg p-1.5 text-stone-500 hover:bg-red-50 hover:text-red-600" title="Hapus tanda tangan atasan">
+                  <i class="fa-regular fa-trash-can text-xs"></i>
+                </button>
+              </div>
+            </template>
+            <template x-if="!profileForm.ttdAtasanDataUrl">
+              <button type="button" @click="$refs.ttdAtasanInput.click()" class="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2 text-xs font-medium text-stone-700 transition hover:bg-stone-100">
+                <i class="fa-regular fa-image text-brand-700"></i>
+                Unggah Gambar TTD
+              </button>
+            </template>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. KOP SURAT & JUDUL DOKUMEN -->
+    <section class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-building-columns text-brand-700"></i>
+          <h2 class="text-base font-semibold text-ink">Kop Surat &amp; Judul Dokumen PDF</h2>
+        </div>
+
+        <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-stone-700">
+          <input type="checkbox" x-model="profileForm.tampilkanKop" class="h-4 w-4 rounded border-stone-300 accent-brand-700" />
+          Tampilkan Kop Surat di PDF
+        </label>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Kop Baris 1 (Pemerintah Daerah / Kementerian)</label>
+          <input type="text" x-model="profileForm.kopBaris1" placeholder="Contoh: PEMERINTAH KABUPATEN BOJONEGORO" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Kop Baris 2 (Dinas / Badan / OPD)</label>
+          <input type="text" x-model="profileForm.kopBaris2" placeholder="Contoh: DINAS KESEHATAN" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Kop Baris 3 (Unit Kerja / UPTD / Puskesmas) <span class="font-normal text-stone-400">(opsional)</span></label>
+          <input type="text" x-model="profileForm.kopBaris3" placeholder="Contoh: UPTD PUSKESMAS SEKAR" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Alamat, Telepon, Email / Website Instansi</label>
+          <input type="text" x-model="profileForm.kopAlamat" placeholder="Contoh: Jl. Raya Sekar No. 12, Kec. Sekar, Kab. Bojonegoro • Email: puskesmas@..." class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-semibold text-stone-600">Logo Instansi <span class="font-normal text-stone-400">(PNG/JPG)</span></label>
+          <div class="flex items-center gap-3">
+            <input type="file" accept="image/*" x-ref="logoInput" @change="uploadProfileAsset($event, 'logoDataUrl')" class="hidden" />
+            <template x-if="profileForm.logoDataUrl">
+              <div class="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5">
+                <img :src="profileForm.logoDataUrl" alt="Logo Instansi" class="h-11 w-11 object-contain" />
+                <button type="button" @click="profileForm.logoDataUrl = ''" class="rounded-lg p-1.5 text-stone-500 hover:bg-red-50 hover:text-red-600" title="Hapus logo">
+                  <i class="fa-regular fa-trash-can text-xs"></i>
+                </button>
+              </div>
+            </template>
+            <template x-if="!profileForm.logoDataUrl">
+              <button type="button" @click="$refs.logoInput.click()" class="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2 text-xs font-medium text-stone-700 transition hover:bg-stone-100">
+                <i class="fa-regular fa-image text-brand-700"></i>
+                Unggah Logo Instansi
+              </button>
+            </template>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2">
+          <div>
+            <label class="mb-1.5 block text-xs font-semibold text-stone-600">Judul PDF Harian (1 Hari)</label>
+            <input type="text" x-model="profileForm.judulLaporanHarian" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+          </div>
+          <div>
+            <label class="mb-1.5 block text-xs font-semibold text-stone-600">Judul PDF Rekap (Multi-Hari / Bulanan)</label>
+            <input type="text" x-model="profileForm.judulLaporanRekap" class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Save Bar -->
+    <div class="flex items-center justify-end gap-3">
+      <button
+        type="submit"
+        :disabled="isSavingProfile"
+        class="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:opacity-60"
+      >
+        <i class="fa-solid" :class="isSavingProfile ? 'fa-circle-notch fa-spin' : 'fa-floppy-disk'"></i>
+        <span x-text="isSavingProfile ? 'Menyimpan...' : 'Simpan Profil & Pengaturan'"></span>
+      </button>
+    </div>
+  </form>
+
+  <!-- 4. KEAMANAN AKUN — GANTI PASSWORD -->
+  <template x-if="!isInspectingOtherUser">
+    <section class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft">
+      <div class="mb-4 flex items-center gap-2 border-b border-stone-100 pb-3">
+        <i class="fa-solid fa-key text-brand-700"></i>
+        <h2 class="text-base font-semibold text-ink">Keamanan Akun — Ganti Password</h2>
+      </div>
+
+      <form @submit.prevent="submitPasswordChange()" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-stone-600">Password Saat Ini</label>
+          <input type="password" required x-model="passwordForm.oldPassword" placeholder="Password lama" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-stone-600">Password Baru</label>
+          <input type="password" required x-model="passwordForm.newPassword" placeholder="Minimal 4 karakter" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-stone-600">Ulangi Password Baru</label>
+          <input type="password" required x-model="passwordForm.confirmPassword" placeholder="Ketik ulang password baru" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+        <div class="flex justify-end pt-1 sm:col-span-3">
+          <button type="submit" :disabled="isChangingPassword" class="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-ink transition hover:bg-stone-50 disabled:opacity-60">
+            <i class="fa-solid fa-key text-brand-700"></i>
+            <span x-text="isChangingPassword ? 'Memperbarui...' : 'Perbarui Password'"></span>
+          </button>
+        </div>
+      </form>
+    </section>
+  </template>
+
+  <!-- 5. BACKUP & PEMULIHAN DATA -->
+  <section class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft">
+    <div class="mb-4 flex items-center gap-2 border-b border-stone-100 pb-3">
+      <i class="fa-solid fa-database text-brand-700"></i>
+      <h2 class="text-base font-semibold text-ink">Backup &amp; Pemulihan Data</h2>
+    </div>
+
+    <div class="mb-4 flex flex-wrap items-center gap-4 rounded-xl bg-stone-50 px-4 py-3 text-xs text-stone-700">
+      <span><strong class="font-mono text-ink" x-text="activities.length"></strong> kegiatan</span>
+      <span>•</span>
+      <span><strong class="font-mono text-ink" x-text="totalAllPhotos"></strong> lampiran foto</span>
+    </div>
+
+    <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button type="button" @click="exportBackupJson()" class="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-ink transition hover:bg-stone-50">
+          <i class="fa-solid fa-download text-brand-700"></i>
+          Unduh Backup (.json)
+        </button>
+
+        <div class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 p-1">
+          <select x-model="restoreMode" aria-label="Mode pulihkan backup" class="rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 focus:outline-none">
+            <option value="merge">Gabungkan data</option>
+            <option value="replace">Timpa semua data</option>
+          </select>
+          <input type="file" accept="application/json,.json" x-ref="restoreInput" @change="importBackupJson($event)" class="hidden" />
+          <button type="button" @click="$refs.restoreInput.click()" class="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-800">
+            <i class="fa-solid fa-upload"></i>
+            Pulihkan Backup
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <template x-if="confirmResetActivities">
+          <div class="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5">
+            <span class="text-xs font-medium text-red-800">Hapus seluruh kegiatan?</span>
+            <button type="button" @click="resetAllActivities()" class="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700">Ya, Hapus Semua</button>
+            <button type="button" @click="confirmResetActivities = false" class="rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">Batal</button>
+          </div>
+        </template>
+        <template x-if="!confirmResetActivities">
+          <button type="button" @click="confirmResetActivities = true" class="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-red-700 transition hover:bg-red-50">
+            <i class="fa-regular fa-trash-can"></i>
+            Bersihkan Semua Kegiatan
+          </button>
+        </template>
+      </div>
+    </div>
+  </section>
+</div>
+                  </div>
+                </div>
+              </template>
+
+              <!-- Super Admin Users Tab -->
+              <div
+                x-show="activeTab === 'users' && isSuperAdmin"
+                x-transition:enter="transition ease-out duration-200"
+                x-transition:enter-start="opacity-0 translate-y-2"
+                x-transition:enter-end="opacity-100 translate-y-0"
+              >
+<div class="space-y-5">
+  <!-- Header -->
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <div class="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-800">
+        <i class="fa-solid fa-shield-halved"></i>
+        Panel Super Admin
+      </div>
+      <h1 class="mt-1.5 text-2xl font-bold tracking-tight text-ink">Kelola Pengguna &amp; Ruang Dokumen</h1>
+      <p class="mt-1 text-sm text-stone-600">
+        Buat akun pegawai dengan dokumen laporan harian, profil, dan lampiran foto yang terpisah untuk setiap pengguna.
+      </p>
+    </div>
+
+    <button
+      type="button"
+      @click="openCreateUserModal()"
+      class="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800"
+    >
+      <i class="fa-solid fa-plus text-xs"></i>
+      Tambah Pengguna Baru
+    </button>
+  </div>
+
+  <!-- Database Connection Card (Super Admin Only) -->
+  <div class="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-soft">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex items-start gap-3">
+        <div class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" :class="backendMode === 'sheets' ? 'bg-brand-50 text-brand-700' : 'bg-amber-50 text-amber-700'">
+          <i class="fa-solid" :class="backendMode === 'sheets' ? 'fa-cloud' : 'fa-hard-drive'"></i>
+        </div>
+        <div>
+          <p class="text-sm font-semibold text-ink" x-text="backendMode === 'sheets' ? 'Database Cloud Aktif (Google Sheets)' : 'Mode Lokal (Offline)'"></p>
+          <p class="mt-0.5 text-xs text-stone-600" x-text="backendMode === 'sheets' ? 'Seluruh akun user, profil, kegiatan, dan foto tersimpan terpusat dan terpisah per pengguna.' : 'Tempel URL Web App (/exec) dari Code.gs untuk menghubungkan database terpusat.'"></p>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        @click="showSheetsConfig = !showSheetsConfig"
+        class="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
+      >
+        <i class="fa-solid fa-link text-brand-700"></i>
+        <span x-text="showSheetsConfig ? 'Tutup Pengaturan' : 'Atur Koneksi Database'"></span>
+      </button>
+    </div>
+
+    <template x-if="showSheetsConfig">
+      <div class="mt-4 space-y-3 border-t border-stone-100 pt-4 text-xs">
+        <div class="flex flex-col gap-2 sm:flex-row">
+          <input
+            type="url"
+            x-model="draftWebAppUrl"
+            placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+            class="flex-1 rounded-xl border border-stone-300 bg-stone-50/70 px-3.5 py-2 font-mono text-xs text-ink focus:border-brand-600 focus:bg-white focus:outline-none"
+          />
+          <button
+            type="button"
+            :disabled="isTestingSheets"
+            @click="testAndSaveWebAppUrl()"
+            class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 font-semibold text-white transition hover:bg-brand-800 disabled:opacity-60"
+          >
+            <i x-show="isTestingSheets" class="fa-solid fa-circle-notch fa-spin"></i>
+            Tes &amp; Simpan URL
+          </button>
+        </div>
+        <template x-if="sheetsFeedback">
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2" :class="sheetsFeedback.ok ? 'border-brand-200 bg-brand-50 text-brand-900' : 'border-red-200 bg-red-50 text-red-800'">
+            <span x-text="sheetsFeedback.message"></span>
+            <template x-if="sheetsFeedback.url">
+              <a :href="sheetsFeedback.url" target="_blank" rel="noreferrer" class="font-semibold underline">Buka Spreadsheet</a>
+            </template>
+          </div>
+        </template>
+      </div>
+    </template>
+  </div>
+
+  <!-- Metrics -->
+  <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div class="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-soft">
+      <p class="text-xs font-medium text-stone-500">Total Akun</p>
+      <p class="mt-1 font-mono text-2xl font-semibold text-ink" x-text="adminUserStats.totalUsers"></p>
+    </div>
+    <div class="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-soft">
+      <p class="text-xs font-medium text-stone-500">Akun Aktif</p>
+      <p class="mt-1 font-mono text-2xl font-semibold text-brand-700" x-text="adminUserStats.activeUsers"></p>
+    </div>
+    <div class="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-soft">
+      <p class="text-xs font-medium text-stone-500">Total Kegiatan</p>
+      <p class="mt-1 font-mono text-2xl font-semibold text-ink" x-text="adminUserStats.totalActivities"></p>
+    </div>
+    <div class="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-soft">
+      <p class="text-xs font-medium text-stone-500">Total Lampiran Foto</p>
+      <p class="mt-1 font-mono text-2xl font-semibold text-ink" x-text="adminUserStats.totalPhotos"></p>
+    </div>
+  </div>
+
+  <!-- Search -->
+  <div class="relative">
+    <i class="fa-solid fa-magnifying-glass pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-stone-400"></i>
+    <input
+      type="text"
+      x-model="userSearchQuery"
+      placeholder="Cari nama pegawai, username, NIP, atau unit kerja..."
+      class="w-full rounded-2xl border border-stone-200/90 bg-white py-2.5 pl-10 pr-4 text-sm text-ink shadow-soft placeholder:text-stone-400 focus:border-brand-600 focus:outline-none"
+    />
+  </div>
+
+  <!-- Loading -->
+  <template x-if="isLoadingUsers">
+    <div class="flex items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white py-12 text-sm text-stone-500">
+      <i class="fa-solid fa-circle-notch fa-spin text-brand-700"></i>
+      Memuat daftar pengguna...
+    </div>
+  </template>
+
+  <!-- Empty -->
+  <template x-if="!isLoadingUsers && filteredUsersList.length === 0">
+    <div class="rounded-2xl border border-dashed border-stone-300 bg-white py-12 text-center">
+      <i class="fa-solid fa-users mb-2 text-2xl text-stone-400"></i>
+      <p class="text-sm font-semibold text-ink">Tidak ada pengguna ditemukan</p>
+    </div>
+  </template>
+
+  <!-- Users List -->
+  <template x-if="!isLoadingUsers && filteredUsersList.length > 0">
+    <div class="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-soft">
+      <div class="divide-y divide-stone-100">
+        <template x-for="u in filteredUsersList" :key="u.id">
+          <div class="flex flex-col gap-3 p-4 transition hover:bg-stone-50/70 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex min-w-0 items-start gap-3">
+              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" :class="u.role === 'super_admin' ? 'bg-brand-700 text-white' : 'bg-stone-100 text-stone-600'">
+                <i class="fa-solid" :class="u.role === 'super_admin' ? 'fa-shield-halved' : 'fa-user'"></i>
+              </div>
+
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="truncate text-sm font-semibold text-ink" x-text="u.nama"></p>
+                  <span class="rounded-md bg-stone-100 px-2 py-0.5 font-mono text-[11px] font-medium text-stone-700" x-text="'@' + u.username"></span>
+                  <span class="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide" :class="u.role === 'super_admin' ? 'bg-brand-100 text-brand-900' : 'bg-stone-100 text-stone-600'" x-text="u.role === 'super_admin' ? 'Super Admin' : 'Pegawai'"></span>
+                  <span class="text-[11px] font-medium" :class="u.isActive ? 'text-brand-700' : 'text-red-600'" x-text="u.isActive ? 'Aktif' : 'Nonaktif'"></span>
+                  <template x-if="u.id === sessionUser.id">
+                    <span class="text-[11px] font-medium text-stone-400">(Anda)</span>
+                  </template>
+                </div>
+
+                <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-stone-500">
+                  <template x-if="u.nip"><span class="font-mono" x-text="'NIP. ' + u.nip"></span></template>
+                  <template x-if="u.jabatan"><span x-text="u.jabatan"></span></template>
+                  <template x-if="u.unitKerja"><span x-text="'• ' + u.unitKerja"></span></template>
+                </div>
+
+                <div class="mt-1.5 flex items-center gap-3 text-xs text-stone-600">
+                  <span><strong class="font-mono text-ink" x-text="u.activityCount || 0"></strong> kegiatan</span>
+                  <span>•</span>
+                  <span><strong class="font-mono text-ink" x-text="u.photoCount || 0"></strong> lampiran foto</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Actions -->
+            <div class="flex shrink-0 flex-wrap items-center gap-1.5 self-end sm:self-center">
+              <button
+                type="button"
+                @click="inspectUserWorkspace(u)"
+                class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition"
+                :class="workspaceOwner.id === u.id ? 'border-brand-700 bg-brand-50 text-brand-800' : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'"
+              >
+                <i class="fa-regular fa-folder-open"></i>
+                <span x-text="workspaceOwner.id === u.id ? 'Sedang Dibuka' : 'Buka Dokumen'"></span>
+              </button>
+
+              <button type="button" @click="openEditUserModal(u)" class="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 transition hover:bg-stone-50">
+                <i class="fa-solid fa-pen text-[10px]"></i>
+                Edit
+              </button>
+
+              <template x-if="u.id !== sessionUser.id">
+                <div>
+                  <template x-if="confirmDeleteUserId === u.id">
+                    <div class="flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1">
+                      <span class="text-[11px] font-medium text-red-800">Hapus?</span>
+                      <button type="button" @click="deleteUserById(u.id)" class="rounded bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white">Ya</button>
+                      <button type="button" @click="confirmDeleteUserId = null" class="rounded bg-white px-2 py-0.5 text-[11px] text-stone-700">Batal</button>
+                    </div>
+                  </template>
+                  <template x-if="confirmDeleteUserId !== u.id">
+                    <button type="button" @click="confirmDeleteUserId = u.id" class="rounded-lg p-1.5 text-stone-500 transition hover:bg-red-50 hover:text-red-600" title="Hapus pengguna beserta dokumennya">
+                      <i class="fa-regular fa-trash-can text-xs"></i>
+                    </button>
+                  </template>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+  </template>
+</div>
+              </div>
+
+              <!-- Footer -->
+<footer class="no-print mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-stone-200/70 pt-4 text-[11px] text-stone-400">
+  <span>E-Kinerja Harian — Data Dukung Laporan PDF</span>
+  <span class="font-medium text-stone-500">Dibuat oleh Mazte Projek</span>
+</footer>
+            </main>
+
+            <!-- Mobile Bottom Navigation -->
+<nav class="no-print safe-pb fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-stone-200 bg-white/95 px-2 pt-2 backdrop-blur lg:hidden" aria-label="Navigasi bawah">
+  <button
+    type="button"
+    @click="switchTab('daily')"
+    class="flex flex-col items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition"
+    :class="activeTab === 'daily' ? 'font-semibold text-brand-700' : 'text-stone-500'"
+  >
+    <i class="fa-solid fa-clipboard-list text-base"></i>
+    <span>Harian</span>
+  </button>
+
+  <button
+    type="button"
+    @click="switchTab('rhk')"
+    class="flex flex-col items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition"
+    :class="activeTab === 'rhk' ? 'font-semibold text-brand-700' : 'text-stone-500'"
+  >
+    <i class="fa-solid fa-bullseye text-base"></i>
+    <span>RHK</span>
+  </button>
+
+  <button
+    type="button"
+    @click="switchTab('pdf')"
+    class="flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-medium transition"
+    :class="activeTab === 'pdf' ? 'font-semibold text-brand-700' : 'text-stone-500'"
+  >
+    <i class="fa-solid fa-file-pdf text-base"></i>
+    <span>Export PDF</span>
+  </button>
+
+  <button
+    type="button"
+    @click="switchTab('profile')"
+    class="flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-medium transition"
+    :class="activeTab === 'profile' ? 'font-semibold text-brand-700' : 'text-stone-500'"
+  >
+    <i class="fa-solid fa-user-gear text-base"></i>
+    <span>Profil</span>
+  </button>
+
+  <template x-if="isSuperAdmin">
+    <button
+      type="button"
+      @click="switchTab('users')"
+      class="flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-medium transition"
+      :class="activeTab === 'users' ? 'font-semibold text-brand-700' : 'text-stone-500'"
+    >
+      <i class="fa-solid fa-users-gear text-base"></i>
+      <span>Users</span>
+    </button>
+  </template>
+</nav>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- Modals & Global Pickers -->
+<template x-if="activityModal.open">
+  <div
+    class="fixed inset-0 z-50 flex items-end justify-center bg-[#0f1714]/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+    role="dialog"
+    aria-modal="true"
+    @click.self="closeActivityModal()"
+    @keydown.escape.window="if (!picker.type) closeActivityModal()"
+  >
+    <div class="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-paper shadow-2xl sm:rounded-2xl">
+      <!-- Header -->
+      <div class="flex items-center justify-between border-b border-stone-200 bg-white px-5 py-4">
+        <div>
+          <h2 class="text-lg font-semibold text-ink" x-text="activityModal.isEdit ? 'Edit Kegiatan Harian' : 'Tambah Kegiatan Harian'"></h2>
+          <p class="text-xs text-stone-500">Isi rincian aktivitas dan lampirkan foto dokumentasi pendukung E-Kinerja.</p>
+        </div>
+        <button type="button" @click="closeActivityModal()" class="rounded-lg p-2 text-stone-500 transition hover:bg-stone-100 hover:text-ink" aria-label="Tutup">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <!-- Form Body -->
+      <form @submit.prevent="submitActivityForm()" class="flex-1 overflow-y-auto px-5 py-5">
+        <template x-if="activityModal.error">
+          <div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" x-text="activityModal.error"></div>
+        </template>
+
+        <div class="space-y-4">
+          <!-- Tanggal & Jam (Click-to-pick) -->
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
+                Tanggal <span class="text-red-600">*</span>
+              </label>
+              <button
+                type="button"
+                @click="openDatePicker($event.currentTarget, activityModal.form.tanggal, (d) => { activityModal.form.tanggal = d; })"
+                class="flex w-full items-center justify-between gap-2 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-left text-sm text-ink transition hover:border-brand-500 focus:border-brand-600 focus:outline-none"
+                aria-label="Pilih tanggal kegiatan"
+              >
+                <span class="truncate font-medium" x-text="formatTanggalIndo(activityModal.form.tanggal)"></span>
+                <i class="fa-regular fa-calendar text-brand-700"></i>
+              </button>
+            </div>
+
+            <div>
+              <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">Jam Mulai</label>
+              <button
+                type="button"
+                @click="openTimePicker($event.currentTarget, activityModal.form.waktuMulai, (t) => { activityModal.form.waktuMulai = t; })"
+                class="flex w-full items-center justify-between gap-2 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-left text-sm text-ink transition hover:border-brand-500 focus:border-brand-600 focus:outline-none"
+                aria-label="Pilih jam mulai"
+              >
+                <span class="font-mono font-medium" x-text="activityModal.form.waktuMulai || '08:00'"></span>
+                <i class="fa-regular fa-clock text-brand-700"></i>
+              </button>
+            </div>
+
+            <div>
+              <div class="mb-1.5 flex items-center justify-between">
+                <label class="block text-xs font-semibold uppercase tracking-wide text-stone-600">Jam Selesai</label>
+                <template x-if="activityFormDurasi > 0">
+                  <span class="inline-flex items-center gap-1 rounded-md bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-700">
+                    <i class="fa-regular fa-clock text-[10px]"></i>
+                    <span x-text="formatDurasi(activityFormDurasi)"></span>
+                  </span>
+                </template>
+              </div>
+              <button
+                type="button"
+                @click="openTimePicker($event.currentTarget, activityModal.form.waktuSelesai, (t) => { activityModal.form.waktuSelesai = t; })"
+                class="flex w-full items-center justify-between gap-2 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-left text-sm text-ink transition hover:border-brand-500 focus:border-brand-600 focus:outline-none"
+                aria-label="Pilih jam selesai"
+              >
+                <span class="font-mono font-medium" x-text="activityModal.form.waktuSelesai || '10:00'"></span>
+                <i class="fa-regular fa-clock text-brand-700"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- RHK Dropdown (Master RHK + opsi manual) -->
+          <div>
+            <div class="mb-1.5 flex items-center justify-between gap-2">
+              <label class="block text-xs font-semibold uppercase tracking-wide text-stone-600">
+                RHK / Indikator Kinerja Terkait <span class="font-normal normal-case text-stone-400">(opsional)</span>
+              </label>
+              <button
+                type="button"
+                @click="closeActivityModal(); switchTab('rhk');"
+                class="text-[11px] font-semibold text-brand-700 hover:underline"
+              >
+                + Kelola Daftar RHK
+              </button>
+            </div>
+
+            <select
+              :value="activityModal.customRhkMode ? '__CUSTOM__' : activityModal.form.rhk"
+              @change="onActivityRhkSelectChange($event.target.value)"
+              aria-label="Pilih RHK"
+              class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none"
+            >
+              <option value="">-- Pilih RHK dari Daftar (Opsional) --</option>
+              <template x-for="opt in rhkDropdownOptions" :key="opt.judul">
+                <option
+                  :value="opt.judul"
+                  :selected="!activityModal.customRhkMode && activityModal.form.rhk === opt.judul"
+                  x-text="opt.judul"
+                ></option>
+              </template>
+              <option value="__CUSTOM__" :selected="activityModal.customRhkMode">+ Tulis RHK manual lainnya...</option>
+            </select>
+
+            <template x-if="activityModal.customRhkMode">
+              <input
+                type="text"
+                x-model="activityModal.form.rhk"
+                placeholder="Ketik nama RHK secara manual..."
+                class="mt-2 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-stone-400 focus:border-brand-600 focus:outline-none"
+              />
+            </template>
+          </div>
+
+          <!-- Uraian Kegiatan -->
+          <div>
+            <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
+              Uraian Kegiatan Harian <span class="text-red-600">*</span>
+            </label>
+            <textarea
+              required
+              rows="3"
+              x-model="activityModal.form.uraian"
+              placeholder="Jelaskan kegiatan yang dilaksanakan secara ringkas, jelas, dan terukur..."
+              class="w-full resize-y rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-stone-400 focus:border-brand-600 focus:outline-none"
+            ></textarea>
+          </div>
+
+          <!-- Output, Jumlah, Satuan -->
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-12">
+            <div class="sm:col-span-6">
+              <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">Output / Hasil</label>
+              <input
+                type="text"
+                x-model="activityModal.form.output"
+                placeholder="Contoh: Draft SK / Berita Acara / Rekap Data"
+                class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-stone-400 focus:border-brand-600 focus:outline-none"
+              />
+            </div>
+
+            <div class="sm:col-span-2">
+              <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">Jumlah</label>
+              <input
+                type="number"
+                min="1"
+                step="any"
+                x-model="activityModal.form.kuantitas"
+                class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none"
+              />
+            </div>
+
+            <div class="sm:col-span-4">
+              <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">Satuan</label>
+              <input
+                type="text"
+                list="satuan-options"
+                x-model="activityModal.form.satuan"
+                placeholder="Dokumen"
+                class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none"
+              />
+              <datalist id="satuan-options">
+                <template x-for="opt in satuanOptions" :key="opt">
+                  <option :value="opt"></option>
+                </template>
+              </datalist>
+            </div>
+          </div>
+
+          <!-- Keterangan -->
+          <div>
+            <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
+              Keterangan <span class="font-normal normal-case text-stone-400">(opsional)</span>
+            </label>
+            <input
+              type="text"
+              x-model="activityModal.form.keterangan"
+              placeholder="Contoh: Selesai 100%, Diteruskan ke pimpinan, dll."
+              class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-stone-400 focus:border-brand-600 focus:outline-none"
+            />
+          </div>
+
+          <!-- Lampiran Foto -->
+          <div class="rounded-2xl border border-stone-200 bg-white p-4">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-camera text-brand-700"></i>
+                <span class="text-sm font-semibold text-ink">Lampiran Foto Dokumentasi</span>
+                <span class="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600" x-text="(activityModal.form.photos || []).length + ' foto'"></span>
+              </div>
+              <span class="text-xs text-stone-500">Otomatis dikompresi agar ukuran PDF tetap ringan</span>
+            </div>
+
+            <div
+              @dragover.prevent="activityModal.isDragOver = true"
+              @dragleave="activityModal.isDragOver = false"
+              @drop.prevent="activityModal.isDragOver = false; handleActivityPhotoFiles($event.dataTransfer.files)"
+              @click="$refs.activityPhotoInput.click()"
+              class="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-5 text-center transition"
+              :class="activityModal.isDragOver ? 'border-brand-600 bg-brand-50/70' : 'border-stone-300 bg-stone-50/60 hover:border-brand-500 hover:bg-brand-50/30'"
+            >
+              <input
+                x-ref="activityPhotoInput"
+                type="file"
+                accept="image/*"
+                multiple
+                class="hidden"
+                @change="handleActivityPhotoFiles($event.target.files); $event.target.value = ''"
+              />
+              <template x-if="activityModal.isUploadingPhoto">
+                <div class="flex items-center gap-2 text-sm font-medium text-brand-700">
+                  <i class="fa-solid fa-circle-notch fa-spin"></i>
+                  Mengompresi foto dokumentasi...
+                </div>
+              </template>
+              <template x-if="!activityModal.isUploadingPhoto">
+                <div>
+                  <i class="fa-regular fa-images mb-1.5 text-xl text-brand-700"></i>
+                  <p class="text-sm font-medium text-ink">Klik untuk pilih foto atau seret gambar ke sini</p>
+                  <p class="mt-0.5 text-xs text-stone-500">Mendukung JPG, PNG, WEBP — bisa pilih beberapa foto sekaligus</p>
+                </div>
+              </template>
+            </div>
+
+            <template x-if="activityModal.form.photos && activityModal.form.photos.length > 0">
+              <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <template x-for="photo in activityModal.form.photos" :key="photo.id">
+                  <div class="overflow-hidden rounded-xl border border-stone-200 bg-stone-50">
+                    <div class="relative aspect-[16/10] w-full overflow-hidden bg-stone-200">
+                      <img :src="photo.dataUrl" :alt="photo.caption" class="h-full w-full object-cover" />
+                      <div class="absolute right-2 top-2 flex items-center gap-1.5">
+                        <button type="button" @click="openLightbox(photo)" class="rounded-lg bg-black/65 px-2 py-1 text-xs text-white hover:bg-black/85" title="Perbesar foto">
+                          <i class="fa-solid fa-magnifying-glass-plus"></i>
+                        </button>
+                        <button type="button" @click="removeActivityPhoto(photo.id)" class="rounded-lg bg-red-600/90 px-2 py-1 text-xs text-white hover:bg-red-700" title="Hapus foto">
+                          <i class="fa-regular fa-trash-can"></i>
+                        </button>
+                      </div>
+                      <span class="absolute bottom-2 left-2 rounded-md bg-black/60 px-1.5 py-0.5 font-mono text-[10px] text-white" x-text="photo.sizeKb + ' KB'"></span>
+                    </div>
+                    <div class="p-2.5">
+                      <input
+                        type="text"
+                        x-model="photo.caption"
+                        placeholder="Tulis keterangan foto..."
+                        class="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs text-ink placeholder:text-stone-400 focus:border-brand-600 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- Footer Actions -->
+        <div class="mt-6 flex items-center justify-end gap-2.5 border-t border-stone-200 pt-4">
+          <button type="button" @click="closeActivityModal()" class="rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 transition hover:bg-stone-50">
+            Batal
+          </button>
+          <button
+            type="submit"
+            :disabled="activityModal.isSaving || activityModal.isUploadingPhoto"
+            class="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:opacity-60"
+          >
+            <i x-show="activityModal.isSaving" class="fa-solid fa-circle-notch fa-spin"></i>
+            <span x-text="activityModal.isEdit ? 'Simpan Perubahan' : 'Simpan Kegiatan'"></span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</template>
+<template x-if="userModal.open">
+  <div
+    class="fixed inset-0 z-50 flex items-end justify-center bg-[#0f1714]/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+    role="dialog"
+    aria-modal="true"
+    @click.self="userModal.open = false"
+  >
+    <div class="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-paper shadow-2xl sm:rounded-2xl">
+      <div class="flex items-center justify-between border-b border-stone-200 bg-white px-5 py-4">
+        <div>
+          <h2 class="text-lg font-semibold text-ink" x-text="userModal.isEdit ? 'Edit Pengguna / Reset Password' : 'Tambah Pengguna Baru'"></h2>
+          <p class="text-xs text-stone-500">Setiap pengguna mendapatkan ruang dokumen, profil, dan PDF terpisah.</p>
+        </div>
+        <button type="button" @click="userModal.open = false" class="rounded-lg p-2 text-stone-500 hover:bg-stone-100">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <form @submit.prevent="submitUserForm()" class="flex-1 space-y-4 overflow-y-auto p-5">
+        <template x-if="userModal.error">
+          <div class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800" x-text="userModal.error"></div>
+        </template>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-stone-600">Username <span class="text-red-600">*</span></label>
+            <input type="text" required x-model="userModal.form.username" placeholder="contoh: budi.santoso" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 font-mono text-sm text-ink focus:border-brand-600 focus:outline-none" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-stone-600" x-text="userModal.isEdit ? 'Reset Password (opsional)' : 'Password *'"></label>
+            <input type="password" :required="!userModal.isEdit" x-model="userModal.form.password" :placeholder="userModal.isEdit ? 'Kosongkan jika tetap' : 'Minimal 4 karakter'" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-stone-600">Nama Lengkap &amp; Gelar <span class="text-red-600">*</span></label>
+          <input type="text" required x-model="userModal.form.nama" placeholder="Contoh: Ahmad Fauzi, S.E." class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-stone-600">NIP / NI PPPK</label>
+            <input type="text" x-model="userModal.form.nip" placeholder="19920101 202012 1 003" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 font-mono text-sm text-ink focus:border-brand-600 focus:outline-none" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-stone-600">Role / Hak Akses</label>
+            <select x-model="userModal.form.role" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none">
+              <option value="user">User / Pegawai (Dokumen sendiri)</option>
+              <option value="super_admin">Super Admin (Kelola semua user)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-stone-600">Jabatan</label>
+            <input type="text" x-model="userModal.form.jabatan" placeholder="Analis Kebijakan" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-stone-600">Unit Kerja</label>
+            <input type="text" x-model="userModal.form.unitKerja" placeholder="Subbagian Umum" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="space-y-2 rounded-xl border border-stone-200 bg-white p-3.5 text-xs">
+          <label class="flex cursor-pointer items-center gap-2 font-medium text-ink">
+            <input type="checkbox" x-model="userModal.form.isActive" class="h-4 w-4 rounded accent-brand-700" />
+            Akun aktif (diizinkan login)
+          </label>
+          <template x-if="!userModal.isEdit">
+            <label class="flex cursor-pointer items-center gap-2 font-medium text-stone-700">
+              <input type="checkbox" x-model="userModal.form.copyKopFromAdmin" class="h-4 w-4 rounded accent-brand-700" />
+              Salin Kop Surat &amp; Logo instansi dari profil Super Admin
+            </label>
+          </template>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 border-t border-stone-200 pt-4">
+          <button type="button" @click="userModal.open = false" class="rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50">Batal</button>
+          <button type="submit" :disabled="userModal.isSaving" class="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60">
+            <i x-show="userModal.isSaving" class="fa-solid fa-circle-notch fa-spin"></i>
+            <span x-text="userModal.isEdit ? 'Simpan Perubahan' : 'Buat Pengguna'"></span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</template>
+<!-- Backdrop to catch clicks outside any floating Date/Time/Month popover -->
+<template x-if="picker.type">
+  <div class="no-print fixed inset-0 z-[85]" @click="closePicker()" @keydown.escape.window="closePicker()"></div>
+</template>
+
+<!-- 1. FLOATING DATE PICKER -->
+<template x-if="picker.type === 'date'">
+  <div
+    class="no-print fixed z-[90] overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-2xl"
+    :style="'top:' + picker.top + 'px;left:' + picker.left + 'px;width:' + picker.width + 'px;'"
+    @click.stop
+  >
+    <div class="p-3.5">
+      <div class="mb-3 flex items-center justify-between gap-1">
+        <button type="button" @click="pickerPrevMonth()" class="rounded-lg px-2 py-1 text-stone-600 hover:bg-stone-100" aria-label="Bulan sebelumnya">
+          <i class="fa-solid fa-chevron-left text-xs"></i>
+        </button>
+
+        <div class="flex items-center gap-1.5">
+          <select x-model.number="picker.viewMonth" class="cursor-pointer rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-xs font-semibold text-ink focus:border-brand-600 focus:outline-none">
+            <template x-for="(name, idx) in bulanPanjangList" :key="name">
+              <option :value="idx" x-text="name"></option>
+            </template>
+          </select>
+          <select x-model.number="picker.viewYear" class="cursor-pointer rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 font-mono text-xs font-semibold text-ink focus:border-brand-600 focus:outline-none">
+            <template x-for="y in pickerYearOptions" :key="y">
+              <option :value="y" x-text="y"></option>
+            </template>
+          </select>
+        </div>
+
+        <button type="button" @click="pickerNextMonth()" class="rounded-lg px-2 py-1 text-stone-600 hover:bg-stone-100" aria-label="Bulan berikutnya">
+          <i class="fa-solid fa-chevron-right text-xs"></i>
+        </button>
+      </div>
+
+      <div class="mb-1.5 grid grid-cols-7 text-center text-[11px] font-semibold text-stone-500">
+        <template x-for="h in hariPendekList" :key="h">
+          <div class="py-1" x-text="h"></div>
+        </template>
+      </div>
+
+      <div class="grid grid-cols-7 gap-1">
+        <template x-for="(cell, idx) in pickerCalendarCells" :key="idx">
+          <div>
+            <template x-if="cell !== null">
+              <button
+                type="button"
+                @click="selectPickerDate(cell.iso)"
+                class="flex h-9 w-full items-center justify-center rounded-lg text-xs font-medium transition"
+                :class="cell.iso === picker.value ? 'bg-brand-700 font-bold text-white shadow-sm' : (cell.isToday ? 'bg-brand-50 font-semibold text-brand-800 ring-1 ring-brand-500/70 hover:bg-brand-100' : 'text-ink hover:bg-stone-100')"
+                x-text="cell.day"
+              ></button>
+            </template>
+          </div>
+        </template>
+      </div>
+
+      <div class="mt-3 flex items-center justify-between gap-2 border-t border-stone-100 pt-2.5">
+        <button type="button" @click="selectPickerDate(getYesterdayIso())" class="flex-1 rounded-lg border border-stone-200 bg-stone-50 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100">
+          Kemarin
+        </button>
+        <button type="button" @click="selectPickerDate(getTodayIso())" class="flex-1 rounded-lg bg-brand-50 py-1.5 text-xs font-semibold text-brand-800 hover:bg-brand-100">
+          Hari Ini
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- 2. FLOATING TIME PICKER -->
+<template x-if="picker.type === 'time'">
+  <div
+    class="no-print fixed z-[90] overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-2xl"
+    :style="'top:' + picker.top + 'px;left:' + picker.left + 'px;width:' + picker.width + 'px;'"
+    @click.stop
+  >
+    <div class="p-3.5">
+      <div class="mb-3">
+        <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-stone-500">Pilih Cepat</p>
+        <div class="grid grid-cols-4 gap-1.5">
+          <template x-for="preset in quickTimePresets" :key="preset">
+            <button
+              type="button"
+              @click="selectPickerTime(preset, true)"
+              class="rounded-lg py-1.5 font-mono text-xs font-semibold transition"
+              :class="picker.value === preset ? 'bg-brand-700 text-white' : 'border border-stone-200 bg-stone-50 text-stone-700 hover:border-brand-400 hover:bg-brand-50 hover:text-brand-800'"
+              x-text="preset"
+            ></button>
+          </template>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 border-t border-stone-100 pt-3">
+        <div>
+          <p class="mb-1.5 text-center text-[11px] font-semibold uppercase tracking-wide text-stone-500">Jam</p>
+          <div class="grid max-h-44 grid-cols-3 gap-1 overflow-y-auto pr-1">
+            <template x-for="h in pickerHoursList" :key="h">
+              <button
+                type="button"
+                @click="selectPickerHour(h)"
+                class="rounded-lg py-1.5 font-mono text-xs font-medium transition"
+                :class="h === pickerCurrentHour ? 'bg-brand-700 font-bold text-white' : 'bg-stone-50 text-ink hover:bg-stone-200/70'"
+                x-text="h"
+              ></button>
+            </template>
+          </div>
+        </div>
+
+        <div>
+          <p class="mb-1.5 text-center text-[11px] font-semibold uppercase tracking-wide text-stone-500">Menit</p>
+          <div class="grid max-h-44 grid-cols-2 gap-1 overflow-y-auto pr-1">
+            <template x-for="m in pickerMinutesList" :key="m">
+              <button
+                type="button"
+                @click="selectPickerMinute(m)"
+                class="rounded-lg py-1.5 font-mono text-xs font-medium transition"
+                :class="m === pickerCurrentMinute ? 'bg-brand-700 font-bold text-white' : 'bg-stone-50 text-ink hover:bg-stone-200/70'"
+                x-text="':' + m"
+              ></button>
+            </template>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-3 flex items-center justify-between gap-2 border-t border-stone-100 pt-2.5">
+        <button type="button" @click="selectPickerTime(getNowTimeHm(), true)" class="rounded-lg border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100">
+          Jam Sekarang
+        </button>
+        <button type="button" @click="closePicker()" class="rounded-lg bg-brand-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-800">
+          OK (<span x-text="pickerCurrentHour + ':' + pickerCurrentMinute"></span>)
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- 3. FLOATING MONTH PICKER -->
+<template x-if="picker.type === 'month'">
+  <div
+    class="no-print fixed z-[90] overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-2xl"
+    :style="'top:' + picker.top + 'px;left:' + picker.left + 'px;width:' + picker.width + 'px;'"
+    @click.stop
+  >
+    <div class="p-3.5">
+      <div class="mb-3 flex items-center justify-between">
+        <button type="button" @click="picker.viewYear--" class="rounded-lg px-2 py-1 text-stone-600 hover:bg-stone-100" aria-label="Tahun sebelumnya">
+          <i class="fa-solid fa-chevron-left text-xs"></i>
+        </button>
+        <span class="font-mono text-sm font-bold text-ink" x-text="picker.viewYear"></span>
+        <button type="button" @click="picker.viewYear++" class="rounded-lg px-2 py-1 text-stone-600 hover:bg-stone-100" aria-label="Tahun berikutnya">
+          <i class="fa-solid fa-chevron-right text-xs"></i>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-1.5">
+        <template x-for="(label, idx) in bulanPendekList" :key="label">
+          <button
+            type="button"
+            @click="selectPickerMonth(idx)"
+            class="rounded-lg py-2 text-xs font-medium transition"
+            :class="(picker.viewYear + '-' + String(idx + 1).padStart(2, '0')) === picker.value ? 'bg-brand-700 font-bold text-white' : ((picker.viewYear + '-' + String(idx + 1).padStart(2, '0')) === getCurrentMonthIso() ? 'bg-brand-50 font-semibold text-brand-800 ring-1 ring-brand-500/60 hover:bg-brand-100' : 'bg-stone-50 text-ink hover:bg-stone-100')"
+            x-text="label"
+          ></button>
+        </template>
+      </div>
+
+      <div class="mt-3 border-t border-stone-100 pt-2.5">
+        <button type="button" @click="selectPickerMonthIso(getCurrentMonthIso())" class="w-full rounded-lg bg-brand-50 py-1.5 text-xs font-semibold text-brand-800 hover:bg-brand-100">
+          Bulan Ini (<span x-text="formatBulanTahun(getCurrentMonthIso())"></span>)
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+<!-- Photo Lightbox -->
+<template x-if="lightboxPhoto">
+  <div
+    class="no-print fixed inset-0 z-[95] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+    @click="lightboxPhoto = null"
+    @keydown.escape.window="lightboxPhoto = null"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div class="relative max-h-[90vh] max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl" @click.stop>
+      <button type="button" @click="lightboxPhoto = null" class="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black/85" aria-label="Tutup">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <img :src="lightboxPhoto.dataUrl" :alt="lightboxPhoto.caption" class="max-h-[75vh] w-full bg-stone-900 object-contain" />
+      <div class="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+        <p class="font-medium text-ink" x-text="lightboxPhoto.caption || 'Dokumentasi kegiatan'"></p>
+        <span class="shrink-0 font-mono text-xs text-stone-500" x-text="(lightboxPhoto.sizeKb || 0) + ' KB'"></span>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- Toast Notification -->
+<template x-if="toast">
+  <div class="no-print fixed bottom-20 right-4 z-[98] lg:bottom-6 lg:right-6">
+    <div
+      class="flex items-center gap-2.5 rounded-xl px-4 py-3 text-xs font-medium shadow-lg"
+      :class="toast.tone === 'error' ? 'border border-red-200 bg-red-600 text-white' : 'border border-brand-800 bg-brand-900 text-white'"
+    >
+      <i class="fa-solid" :class="toast.tone === 'error' ? 'fa-circle-xmark' : 'fa-circle-check text-brand-300'"></i>
+      <span x-text="toast.text"></span>
+    </div>
+  </div>
+</template>
+  </div>
+
+  <?!= include('JavaScript'); ?>
+</body>
+</html>
