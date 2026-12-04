@@ -1,0 +1,68 @@
+/* ============================================================================
+ * SWEETALERT2 CUSTOM BRAND THEME — E-KINERJA HARIAN
+ * ============================================================================ */
+
+.ekh-swal-popup {
+  border-radius: 1.125rem !important;
+  padding: 1.5rem !important;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important;
+  border: 1px solid #e7e5e4 !important;
+  box-shadow: 0 20px 45px -15px rgba(15, 23, 20, 0.25) !important;
+}
+
+.ekh-swal-title {
+  font-size: 1.05rem !important;
+  font-weight: 700 !important;
+  color: #181c1a !important;
+}
+
+.ekh-swal-html {
+  font-size: 0.85rem !important;
+  color: #57534e !important;
+  line-height: 1.55 !important;
+}
+
+.ekh-swal-confirm {
+  border-radius: 0.75rem !important;
+  font-size: 0.825rem !important;
+  font-weight: 600 !important;
+  padding: 0.6rem 1.15rem !important;
+  box-shadow: none !important;
+}
+
+.ekh-swal-cancel {
+  border-radius: 0.75rem !important;
+  font-size: 0.825rem !important;
+  font-weight: 600 !important;
+  padding: 0.6rem 1.1rem !important;
+  background-color: #f5f5f4 !important;
+  color: #44403c !important;
+  border: 1px solid #d6d3d1 !important;
+}
+
+.ekh-swal-cancel:hover {
+  background-color: #e7e5e4 !important;
+}
+
+html.dark .ekh-swal-popup {
+  background-color: #151c19 !important;
+  border-color: #293731 !important;
+}
+
+html.dark .ekh-swal-title {
+  color: #f1f5f3 !important;
+}
+
+html.dark .ekh-swal-html {
+  color: #a8b3ae !important;
+}
+
+html.dark .ekh-swal-cancel {
+  background-color: #1c2622 !important;
+  color: #d6dfd9 !important;
+  border-color: #30423b !important;
+}
+
+html.dark .ekh-swal-cancel:hover {
+  background-color: #23302b !important;
+}

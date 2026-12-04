@@ -4,6 +4,7 @@
 
 const coreMethods = {
   async init() {
+    this.initTheme();
     this.registerServiceWorker();
     this.draftWebAppUrl = getGasWebAppUrl();
     this.backendMode = isRunningInAppsScript() || getGasWebAppUrl() ? 'sheets' : 'local';
@@ -21,6 +22,26 @@ const coreMethods = {
       }
     } else {
       this.replaceUrlIfSafe('/login');
+    }
+  },
+
+  initTheme() {
+    try {
+      const saved = localStorage.getItem('theme');
+      this.darkMode = saved === 'dark';
+    } catch (e) {
+      this.darkMode = false;
+    }
+    document.documentElement.classList.toggle('dark', this.darkMode);
+  },
+
+  toggleDarkMode() {
+    this.darkMode = !this.darkMode;
+    document.documentElement.classList.toggle('dark', this.darkMode);
+    try {
+      localStorage.setItem('theme', this.darkMode ? 'dark' : 'light');
+    } catch (e) {
+      // ignore
     }
   },
 

@@ -14,7 +14,11 @@
   <!-- Tailwind CSS v3 Stable (Wajib v3 agar kompatibel penuh di sandbox & Apps Script) -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
+    if (localStorage.getItem('theme') === 'dark') {
+      document.documentElement.classList.add('dark');
+    }
     tailwind.config = {
+      darkMode: 'class',
       theme: {
         extend: {
           fontFamily: {

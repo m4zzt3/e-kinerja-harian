@@ -71,7 +71,8 @@ function createInitialState() {
     loginLoading: false,
     loginError: '',
 
-    // Navigation & Scroll isolation
+    // Navigation, Theme & Scroll isolation
+    darkMode: false,
     activeTab: 'daily',
     profileMenuOpen: false,
     _tabScrollPositions: {},

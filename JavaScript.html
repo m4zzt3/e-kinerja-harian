@@ -110,6 +110,45 @@ function runApi(action, args, overrideUrl) {
 }
 
 // ============================================================================
+// SWEETALERT2 GLOBAL THEME HELPER — E-KINERJA HARIAN
+// ============================================================================
+
+async function confirmDialog(options) {
+  const opts = options || {};
+  const title = opts.title || 'Konfirmasi';
+  const text = opts.text || '';
+  const confirmText = opts.confirmText || 'Ya, Lanjutkan';
+  const cancelText = opts.cancelText || 'Batal';
+  const isDanger = Boolean(opts.danger);
+
+  if (typeof Swal === 'undefined') {
+    return window.confirm(title + (text ? '\n' + text : ''));
+  }
+
+  const res = await Swal.fire({
+    title: title,
+    text: text,
+    icon: isDanger ? 'warning' : 'question',
+    iconColor: isDanger ? '#dc2626' : '#195242',
+    showCancelButton: true,
+    confirmButtonText: confirmText,
+    cancelButtonText: cancelText,
+    confirmButtonColor: isDanger ? '#dc2626' : '#195242',
+    reverseButtons: true,
+    focusCancel: isDanger,
+    customClass: {
+      popup: 'ekh-swal-popup',
+      title: 'ekh-swal-title',
+      htmlContainer: 'ekh-swal-html',
+      confirmButton: 'ekh-swal-confirm',
+      cancelButton: 'ekh-swal-cancel',
+    },
+  });
+
+  return Boolean(res && res.isConfirmed);
+}
+
+// ============================================================================
 // INITIAL STATE FACTORY — E-KINERJA HARIAN
 // ============================================================================
 
@@ -182,7 +221,8 @@ function createInitialState() {
     loginLoading: false,
     loginError: '',
 
-    // Navigation & Scroll isolation
+    // Navigation, Theme & Scroll isolation
+    darkMode: false,
     activeTab: 'daily',
     profileMenuOpen: false,
     _tabScrollPositions: {},
@@ -324,6 +364,7 @@ function createInitialState() {
 
 const coreMethods = {
   async init() {
+    this.initTheme();
     this.registerServiceWorker();
     this.draftWebAppUrl = getGasWebAppUrl();
     this.backendMode = isRunningInAppsScript() || getGasWebAppUrl() ? 'sheets' : 'local';
@@ -341,6 +382,26 @@ const coreMethods = {
       }
     } else {
       this.replaceUrlIfSafe('/login');
+    }
+  },
+
+  initTheme() {
+    try {
+      const saved = localStorage.getItem('theme');
+      this.darkMode = saved === 'dark';
+    } catch (e) {
+      this.darkMode = false;
+    }
+    document.documentElement.classList.toggle('dark', this.darkMode);
+  },
+
+  toggleDarkMode() {
+    this.darkMode = !this.darkMode;
+    document.documentElement.classList.toggle('dark', this.darkMode);
+    try {
+      localStorage.setItem('theme', this.darkMode ? 'dark' : 'light');
+    } catch (e) {
+      // ignore
     }
   },
 
@@ -2564,6 +2625,18 @@ const authActions = {
     } finally {
       this.loginLoading = false;
     }
+  },
+
+  async confirmAndLogout() {
+    this.profileMenuOpen = false;
+    const ok = await confirmDialog({
+      title: 'Keluar dari Aplikasi?',
+      text: 'Sesi login Anda akan diakhiri. Seluruh data yang sudah disimpan tetap aman.',
+      confirmText: 'Ya, Keluar',
+      cancelText: 'Batal',
+      danger: true,
+    });
+    if (ok) this.logout();
   },
 
   logout() {

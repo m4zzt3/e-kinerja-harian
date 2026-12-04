@@ -1,0 +1,27 @@
+/* ============================================================================
+ * LANDING & SPLIT-SCREEN LOGIN — E-KINERJA HARIAN
+ * ============================================================================ */
+
+.login-hero-surface {
+  background-color: #13372d;
+  background-image:
+    linear-gradient(rgba(215, 235, 226, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(215, 235, 226, 0.06) 1px, transparent 1px),
+    linear-gradient(155deg, #0f2c24 0%, #195242 58%, #154336 100%);
+  background-size: 32px 32px, 32px 32px, 100% 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+.login-feature-card {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(215, 235, 226, 0.18);
+  backdrop-filter: blur(8px);
+  transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.login-feature-card:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(215, 235, 226, 0.32);
+  transform: translateY(-2px);
+}

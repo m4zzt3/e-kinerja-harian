@@ -14,7 +14,11 @@
   <!-- Tailwind CSS v3 Stable (Wajib v3 agar kompatibel penuh di sandbox & Apps Script) -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
+    if (localStorage.getItem('theme') === 'dark') {
+      document.documentElement.classList.add('dark');
+    }
     tailwind.config = {
+      darkMode: 'class',
       theme: {
         extend: {
           fontFamily: {
@@ -61,86 +65,239 @@
     <!-- Login View (when unauthenticated) -->
     <template x-if="!isAuthenticated">
       <div>
-<div class="flex min-h-screen flex-col justify-between bg-[#f4f3ef] px-4 py-8 sm:px-6">
-  <div class="mx-auto my-auto w-full max-w-md space-y-5">
-    <!-- Brand Header -->
-    <div class="text-center">
-      <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-700 text-white shadow-sm">
-        <i class="fa-solid fa-file-lines text-xl"></i>
+<div class="min-h-screen bg-[#f4f3ef] text-ink lg:grid lg:grid-cols-12">
+  <!-- LEFT: LANDING HERO & FEATURE SHOWCASE (Desktop Split-Screen) -->
+  <section class="login-hero-surface login-hero-grid hidden flex-col justify-between p-10 text-white lg:col-span-7 lg:flex xl:p-14">
+    <!-- Top Brand -->
+    <div class="relative z-10 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <img src="/logo-192.svg" alt="Logo E-Kinerja Harian" class="h-11 w-11 rounded-xl shadow-md ring-1 ring-white/20" />
+        <div>
+          <p class="text-base font-bold tracking-tight text-white">E-Kinerja Harian</p>
+          <p class="text-xs text-[#d7ebe2]">Sistem Data Dukung Laporan PDF</p>
+        </div>
       </div>
-      <h1 class="text-2xl font-bold tracking-tight text-ink">E-Kinerja Harian</h1>
-      <p class="mt-1 text-sm text-stone-600">
-        Sistem Laporan Kinerja Harian &amp; Data Dukung PDF
-      </p>
+
+      <span class="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-semibold tracking-wide text-[#d7ebe2]">
+        <i class="fa-solid fa-shield-halved text-[10px] text-amber-300"></i>
+        Multi-User Terisolasi
+      </span>
     </div>
 
-    <!-- Login Card -->
-    <div class="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-sheet">
-      <form @submit.prevent="submitLogin()" class="space-y-4 p-6">
-        <template x-if="loginError">
-          <div class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800" x-text="loginError"></div>
-        </template>
+    <!-- Center Headline & Feature Grid -->
+    <div class="relative z-10 my-10 max-w-2xl space-y-7">
+      <div class="space-y-3.5">
+        <p class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-amber-300">
+          <span class="inline-block h-1.5 w-1.5 rounded-full bg-amber-300"></span>
+          Tata Naskah Kinerja ASN
+        </p>
+        <h1 class="font-serif text-3xl font-bold leading-tight tracking-tight text-white xl:text-4xl">
+          Catat Kinerja Harian, Cetak PDF E-Kinerja dalam Hitungan Detik.
+        </h1>
+        <p class="text-sm leading-relaxed text-[#d7ebe2]/90 xl:text-base">
+          Kelola daftar RHK, dokumentasikan kegiatan harian beserta foto terkompresi, dan unduh dokumen PDF resmi ukuran A4 maupun F4 siap unggah ke portal E-Kinerja.
+        </p>
+      </div>
 
-        <div>
-          <label for="login-username" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
-            Username
-          </label>
-          <div class="relative">
-            <i class="fa-regular fa-user pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-stone-400"></i>
-            <input
-              id="login-username"
-              type="text"
-              autocomplete="username"
-              required
-              x-model="loginForm.username"
-              placeholder="Masukkan username Anda"
-              class="w-full rounded-xl border border-stone-300 bg-white py-2.5 pl-10 pr-3.5 text-sm text-ink placeholder:text-stone-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
-            />
+      <!-- 2x2 Feature Cards -->
+      <div class="grid grid-cols-2 gap-3.5">
+        <div class="login-feature-card rounded-2xl p-4">
+          <div class="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 text-amber-300">
+            <i class="fa-solid fa-bullseye text-sm"></i>
           </div>
+          <h2 class="text-sm font-semibold text-white">Daftar RHK &amp; Dropdown</h2>
+          <p class="mt-1 text-xs leading-relaxed text-[#d7ebe2]/85">
+            Simpan Rencana Hasil Kerja sekali saja lalu pilih langsung lewat dropdown saat input kegiatan.
+          </p>
         </div>
 
-        <div>
-          <label for="login-password" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
-            Password
-          </label>
-          <div class="relative">
-            <i class="fa-solid fa-lock pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-stone-400"></i>
-            <input
-              id="login-password"
-              :type="loginForm.showPassword ? 'text' : 'password'"
-              autocomplete="current-password"
-              required
-              x-model="loginForm.password"
-              placeholder="Masukkan password"
-              class="w-full rounded-xl border border-stone-300 bg-white py-2.5 pl-10 pr-10 text-sm text-ink placeholder:text-stone-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
-            />
-            <button
-              type="button"
-              @click="loginForm.showPassword = !loginForm.showPassword"
-              class="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-stone-400 hover:text-stone-700"
-              :aria-label="loginForm.showPassword ? 'Sembunyikan password' : 'Lihat password'"
-            >
-              <i class="fa-regular" :class="loginForm.showPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
-            </button>
+        <div class="login-feature-card rounded-2xl p-4">
+          <div class="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 text-amber-300">
+            <i class="fa-solid fa-file-pdf text-sm"></i>
           </div>
+          <h2 class="text-sm font-semibold text-white">PDF Resmi A4 &amp; F4</h2>
+          <p class="mt-1 text-xs leading-relaxed text-[#d7ebe2]/85">
+            Cetak per kegiatan, 1 hari, rentang tanggal, atau rekap bulanan lengkap dengan Kop Surat 3 baris &amp; TTD.
+          </p>
         </div>
 
-        <button
-          type="submit"
-          :disabled="loginLoading"
-          class="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          <i class="fa-solid" :class="loginLoading ? 'fa-circle-notch fa-spin' : 'fa-right-to-bracket'"></i>
-          <span x-text="loginLoading ? 'Masuk...' : 'Masuk ke Aplikasi'"></span>
-        </button>
-      </form>
+        <div class="login-feature-card rounded-2xl p-4">
+          <div class="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 text-amber-300">
+            <i class="fa-solid fa-camera text-sm"></i>
+          </div>
+          <h2 class="text-sm font-semibold text-white">Foto Otomatis Ringan</h2>
+          <p class="mt-1 text-xs leading-relaxed text-[#d7ebe2]/85">
+            Multi-foto dokumentasi dikompresi otomatis dan disusun rapi 2 kolom di halaman lampiran PDF.
+          </p>
+        </div>
+
+        <div class="login-feature-card rounded-2xl p-4">
+          <div class="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 text-amber-300">
+            <i class="fa-solid fa-users-gear text-sm"></i>
+          </div>
+          <h2 class="text-sm font-semibold text-white">Ruang Dokumen Pribadi</h2>
+          <p class="mt-1 text-xs leading-relaxed text-[#d7ebe2]/85">
+            Setiap akun pegawai memiliki profil, daftar RHK, riwayat kegiatan, dan dokumen PDF sendiri.
+          </p>
+        </div>
+      </div>
     </div>
-  </div>
 
-  <!-- Identitas Pengembang Wajib -->
-  <footer class="no-print mt-8 text-center text-xs text-stone-400">
-    Dibuat oleh Mazte Projek
-  </footer>
+    <!-- Bottom 3-Step Workflow Strip -->
+    <div class="relative z-10 border-t border-white/15 pt-5">
+      <div class="grid grid-cols-3 gap-4 text-xs">
+        <div class="flex items-center gap-2.5">
+          <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-500/20 font-mono text-[11px] font-bold text-amber-300 ring-1 ring-amber-300/40">01</span>
+          <span class="font-medium text-[#d7ebe2]">Atur Profil &amp; RHK</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-500/20 font-mono text-[11px] font-bold text-amber-300 ring-1 ring-amber-300/40">02</span>
+          <span class="font-medium text-[#d7ebe2]">Catat Kegiatan &amp; Foto</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-500/20 font-mono text-[11px] font-bold text-amber-300 ring-1 ring-amber-300/40">03</span>
+          <span class="font-medium text-[#d7ebe2]">Unduh PDF Resmi</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT: AUTHENTICATION COLUMN (+ Compact Mobile Landing) -->
+  <section class="flex min-h-screen flex-col justify-between px-4 py-6 sm:px-8 lg:col-span-5 lg:px-10 xl:px-14">
+    <!-- Top Utility Bar -->
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 lg:hidden">
+        <img src="/logo-192.svg" alt="Logo E-Kinerja Harian" class="h-9 w-9 rounded-xl shadow-sm" />
+        <div>
+          <p class="text-sm font-bold leading-tight text-ink">E-Kinerja Harian</p>
+          <p class="text-[11px] text-stone-500">Data Dukung PDF</p>
+        </div>
+      </div>
+      <div class="hidden lg:block"></div>
+
+      <button
+        type="button"
+        @click="toggleDarkMode()"
+        class="inline-flex items-center gap-2 rounded-xl border border-stone-200/90 bg-white px-3 py-2 text-xs font-medium text-stone-600 shadow-soft transition hover:border-brand-300 hover:text-brand-700"
+        :aria-label="darkMode ? 'Ubah ke Mode Terang' : 'Ubah ke Mode Gelap'"
+      >
+        <i class="fa-solid" :class="darkMode ? 'fa-sun text-amber-400' : 'fa-moon text-brand-700'"></i>
+        <span x-text="darkMode ? 'Mode Terang' : 'Mode Gelap'"></span>
+      </button>
+    </div>
+
+    <!-- Center Login Card -->
+    <div class="mx-auto my-8 w-full max-w-md space-y-6">
+      <!-- Mobile Hero Summary -->
+      <div class="space-y-2 lg:hidden">
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-800">
+          <i class="fa-solid fa-file-pdf text-[10px]"></i>
+          Data Dukung E-Kinerja Resmi
+        </span>
+        <h1 class="font-serif text-2xl font-bold leading-snug text-ink">
+          Catat Kinerja Harian &amp; Cetak PDF dalam Hitungan Detik.
+        </h1>
+      </div>
+
+      <div class="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-sheet">
+        <div class="border-b border-stone-100 bg-[#f8f7f4] px-6 py-5">
+          <h2 class="text-lg font-bold tracking-tight text-ink">Masuk ke Akun Anda</h2>
+          <p class="mt-1 text-xs text-stone-500">
+            Masukkan username dan password untuk mengakses ruang dokumen kinerja Anda.
+          </p>
+        </div>
+
+        <form @submit.prevent="submitLogin()" class="space-y-4 p-6">
+          <template x-if="loginError">
+            <div class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800" x-text="loginError"></div>
+          </template>
+
+          <div>
+            <label for="login-username" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
+              Username
+            </label>
+            <div class="relative">
+              <i class="fa-regular fa-user pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-stone-400"></i>
+              <input
+                id="login-username"
+                type="text"
+                autocomplete="username"
+                required
+                x-model="loginForm.username"
+                placeholder="Masukkan username Anda"
+                class="w-full rounded-xl border border-stone-300 bg-white py-2.5 pl-10 pr-3.5 text-sm text-ink placeholder:text-stone-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label for="login-password" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-600">
+              Password
+            </label>
+            <div class="relative">
+              <i class="fa-solid fa-lock pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-stone-400"></i>
+              <input
+                id="login-password"
+                :type="loginForm.showPassword ? 'text' : 'password'"
+                autocomplete="current-password"
+                required
+                x-model="loginForm.password"
+                placeholder="Masukkan password"
+                class="w-full rounded-xl border border-stone-300 bg-white py-2.5 pl-10 pr-10 text-sm text-ink placeholder:text-stone-400 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+              />
+              <button
+                type="button"
+                @click="loginForm.showPassword = !loginForm.showPassword"
+                class="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-stone-400 hover:text-stone-700"
+                :aria-label="loginForm.showPassword ? 'Sembunyikan password' : 'Lihat password'"
+              >
+                <i class="fa-regular" :class="loginForm.showPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            :disabled="loginLoading"
+            class="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <i class="fa-solid" :class="loginLoading ? 'fa-circle-notch fa-spin' : 'fa-right-to-bracket'"></i>
+            <span x-text="loginLoading ? 'Masuk...' : 'Masuk ke Aplikasi'"></span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Mobile Compact Feature Strip -->
+      <div class="grid grid-cols-2 gap-2.5 text-xs lg:hidden">
+        <div class="rounded-xl border border-stone-200/90 bg-white p-3 shadow-soft">
+          <i class="fa-solid fa-file-pdf mb-1.5 text-brand-700"></i>
+          <p class="font-semibold text-ink">PDF A4 &amp; F4</p>
+          <p class="mt-0.5 text-[11px] text-stone-500">Per kegiatan, harian &amp; bulanan</p>
+        </div>
+        <div class="rounded-xl border border-stone-200/90 bg-white p-3 shadow-soft">
+          <i class="fa-solid fa-bullseye mb-1.5 text-brand-700"></i>
+          <p class="font-semibold text-ink">Master RHK</p>
+          <p class="mt-0.5 text-[11px] text-stone-500">Tinggal pilih lewat dropdown</p>
+        </div>
+        <div class="rounded-xl border border-stone-200/90 bg-white p-3 shadow-soft">
+          <i class="fa-solid fa-camera mb-1.5 text-brand-700"></i>
+          <p class="font-semibold text-ink">Lampiran Foto</p>
+          <p class="mt-0.5 text-[11px] text-stone-500">Kompresi otomatis &amp; rapi</p>
+        </div>
+        <div class="rounded-xl border border-stone-200/90 bg-white p-3 shadow-soft">
+          <i class="fa-solid fa-shield-halved mb-1.5 text-brand-700"></i>
+          <p class="font-semibold text-ink">Multi-User</p>
+          <p class="mt-0.5 text-[11px] text-stone-500">Dokumen terpisah tiap pegawai</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Identitas Pengembang Wajib -->
+    <footer class="no-print flex flex-wrap items-center justify-between gap-2 border-t border-stone-200/70 pt-4 text-xs text-stone-400">
+      <span>E-Kinerja Harian</span>
+      <span class="font-medium text-stone-500">Dibuat oleh Mazte Projek</span>
+    </footer>
+  </section>
 </div>
       </div>
     </template>
@@ -253,8 +410,18 @@
       </div>
     </div>
 
-    <!-- Right: Quick Add (mobile) + Profile Dropdown Menu -->
-    <div class="flex shrink-0 items-center gap-2.5">
+    <!-- Right: Theme Toggle + Quick Add (mobile) + Profile Dropdown Menu -->
+    <div class="flex shrink-0 items-center gap-2">
+      <button
+        type="button"
+        @click="toggleDarkMode()"
+        class="flex h-9 w-9 items-center justify-center rounded-xl border border-stone-200/90 bg-[#f8f7f4] text-stone-600 transition hover:border-brand-300 hover:text-brand-700"
+        :title="darkMode ? 'Ubah ke Mode Terang' : 'Ubah ke Mode Gelap'"
+        :aria-label="darkMode ? 'Ubah ke Mode Terang' : 'Ubah ke Mode Gelap'"
+      >
+        <i class="fa-solid text-sm" :class="darkMode ? 'fa-sun text-amber-400' : 'fa-moon'"></i>
+      </button>
+
       <button
         type="button"
         @click="openAddActivityModal()"
@@ -341,7 +508,7 @@
 
             <button
               type="button"
-              @click="profileMenuOpen = false; logout();"
+              @click="confirmAndLogout()"
               class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-50"
             >
               <i class="fa-solid fa-right-from-bracket w-4 text-center"></i>

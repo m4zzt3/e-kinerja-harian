@@ -33,6 +33,18 @@ const authActions = {
     }
   },
 
+  async confirmAndLogout() {
+    this.profileMenuOpen = false;
+    const ok = await confirmDialog({
+      title: 'Keluar dari Aplikasi?',
+      text: 'Sesi login Anda akan diakhiri. Seluruh data yang sudah disimpan tetap aman.',
+      confirmText: 'Ya, Keluar',
+      cancelText: 'Batal',
+      danger: true,
+    });
+    if (ok) this.logout();
+  },
+
   logout() {
     persistSession(null);
     this.session = null;
