@@ -278,6 +278,7 @@ function createInitialState() {
       endDate: today,
       month: currentMonth,
       tanggalTandaTangan: today,
+      photoLayout: (typeof localStorage !== 'undefined' && localStorage.getItem('EKH_PHOTO_LAYOUT')) || 'auto',
     },
     isExportingPdf: false,
     lastExportResult: null,
@@ -1495,22 +1496,32 @@ async function generateOfficialPdf(profile, allActivities, selection) {
 
     drawHeader(false);
 
-    const colGap = 6;
-    const cardW = (contentWidth - colGap) / 2;
-    const imgBoxH = 54;
-    const cardPad = 3;
-    const cardTotalH = imgBoxH + 22;
+    const layoutPref = (selection && selection.photoLayout) || 'auto';
+    const effectiveLayout =
+      layoutPref === 'full' || layoutPref === 'medium' || layoutPref === 'compact'
+        ? layoutPref
+        : allPhotos.length === 1
+          ? 'full'
+          : 'medium';
 
-    for (let i = 0; i < allPhotos.length; i += 2) {
+    const cols = effectiveLayout === 'full' ? 1 : 2;
+    const colGap = cols === 1 ? 0 : 6;
+    const cardW = cols === 1 ? contentWidth : (contentWidth - colGap) / 2;
+    const imgBoxH = effectiveLayout === 'full' ? 112 : effectiveLayout === 'compact' ? 44 : 62;
+    const cardPad = effectiveLayout === 'full' ? 4 : 3;
+    const captionBlockH = effectiveLayout === 'full' ? 20 : 22;
+    const cardTotalH = imgBoxH + captionBlockH;
+
+    for (let i = 0; i < allPhotos.length; i += cols) {
       if (photoY + cardTotalH > pageHeight - marginBottom - 6) {
         doc.addPage();
         photoY = marginTop;
         drawHeader(true);
       }
 
-      const pair = allPhotos.slice(i, i + 2);
-      for (let col = 0; col < pair.length; col++) {
-        const item = pair[col];
+      const rowItems = allPhotos.slice(i, i + cols);
+      for (let col = 0; col < rowItems.length; col++) {
+        const item = rowItems[col];
         const cardX = marginLeft + col * (cardW + colGap);
 
         doc.setDrawColor(185, 192, 189);
@@ -1540,17 +1551,17 @@ async function generateOfficialPdf(profile, allActivities, selection) {
           fitted.h
         );
 
-        const capY = innerY + innerH + 4.5;
+        const capY = innerY + innerH + 4.8;
         doc.setFont(font, 'bold');
-        doc.setFontSize(8.2);
+        doc.setFontSize(effectiveLayout === 'full' ? 9 : 8.2);
         doc.setTextColor(25, 82, 66);
         doc.text('Kegiatan #' + item.activityIndex + ' • ' + formatTanggalPendek(item.activityDate), innerX, capY);
 
         doc.setFont(font, 'normal');
-        doc.setFontSize(8.3);
+        doc.setFontSize(effectiveLayout === 'full' ? 9 : 8.3);
         doc.setTextColor(35, 40, 38);
         const rawCap = (item.photo.caption || '').trim() || (item.activityUraian || '').trim() || 'Dokumentasi kegiatan';
-        doc.text(doc.splitTextToSize(rawCap, innerW).slice(0, 3), innerX, capY + 4.2);
+        doc.text(doc.splitTextToSize(rawCap, innerW).slice(0, 3), innerX, capY + 4.4);
       }
       photoY += cardTotalH + 6;
     }
@@ -2344,6 +2355,12 @@ const ekinerjaGetters = {
       });
     });
     return list;
+  },
+
+  get resolvedPhotoLayout() {
+    const pref = (this.exportSelection && this.exportSelection.photoLayout) || 'auto';
+    if (pref === 'full' || pref === 'medium' || pref === 'compact') return pref;
+    return this.flatReportPhotos.length === 1 ? 'full' : 'medium';
   },
 
   get hasKopContent() {

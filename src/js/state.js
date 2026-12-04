@@ -128,6 +128,7 @@ function createInitialState() {
       endDate: today,
       month: currentMonth,
       tanggalTandaTangan: today,
+      photoLayout: (typeof localStorage !== 'undefined' && localStorage.getItem('EKH_PHOTO_LAYOUT')) || 'auto',
     },
     isExportingPdf: false,
     lastExportResult: null,

@@ -194,6 +194,12 @@ const ekinerjaGetters = {
     return list;
   },
 
+  get resolvedPhotoLayout() {
+    const pref = (this.exportSelection && this.exportSelection.photoLayout) || 'auto';
+    if (pref === 'full' || pref === 'medium' || pref === 'compact') return pref;
+    return this.flatReportPhotos.length === 1 ? 'full' : 'medium';
+  },
+
   get hasKopContent() {
     const p = this.profile || {};
     return (

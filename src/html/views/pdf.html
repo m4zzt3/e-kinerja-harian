@@ -176,25 +176,37 @@
           Format Kertas &amp; Elemen
         </div>
 
-        <div class="grid grid-cols-2 gap-2">
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <select
             x-model="profile.paperSize"
             @change="quickSaveProfile()"
             aria-label="Ukuran kertas"
-            class="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-ink focus:border-brand-600 focus:outline-none"
+            class="rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs font-medium text-ink focus:border-brand-600 focus:outline-none"
           >
-            <option value="a4">Kertas A4 (210 × 297 mm)</option>
-            <option value="f4">Kertas F4 / Folio (215 × 330 mm)</option>
+            <option value="a4">Kertas A4</option>
+            <option value="f4">Kertas F4 / Folio</option>
           </select>
 
           <select
             x-model="profile.fontFamily"
             @change="quickSaveProfile()"
             aria-label="Jenis font PDF"
-            class="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-ink focus:border-brand-600 focus:outline-none"
+            class="rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs font-medium text-ink focus:border-brand-600 focus:outline-none"
           >
-            <option value="times">Times New Roman (Resmi)</option>
-            <option value="helvetica">Arial / Helvetica (Bersih)</option>
+            <option value="times">Times New Roman</option>
+            <option value="helvetica">Arial / Helvetica</option>
+          </select>
+
+          <select
+            x-model="exportSelection.photoLayout"
+            @change="localStorage.setItem('EKH_PHOTO_LAYOUT', exportSelection.photoLayout)"
+            aria-label="Ukuran foto di PDF"
+            class="rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs font-medium text-ink focus:border-brand-600 focus:outline-none"
+          >
+            <option value="auto">Foto: Otomatis</option>
+            <option value="full">Foto: Penuh Lebar (1 Kolom)</option>
+            <option value="medium">Foto: Sedang (2 Kolom)</option>
+            <option value="compact">Foto: Ringkas (2 Kolom)</option>
           </select>
         </div>
 
@@ -435,13 +447,25 @@
               <p class="mt-0.5 text-[11px] text-stone-600" x-text="filteredReport.periodLabel + ': ' + filteredReport.periodValue"></p>
             </div>
 
-            <div class="grid grid-cols-2 gap-4">
+            <div
+              class="grid gap-4"
+              :class="resolvedPhotoLayout === 'full' ? 'grid-cols-1' : 'grid-cols-2'"
+            >
               <template x-for="item in flatReportPhotos" :key="item.id">
-                <figure class="print-avoid-break overflow-hidden rounded-md border border-stone-300 bg-stone-50/70 p-2">
-                  <div class="flex h-44 w-full items-center justify-center overflow-hidden bg-stone-200/70">
+                <figure
+                  class="print-avoid-break overflow-hidden rounded-md border border-stone-300 bg-stone-50/70"
+                  :class="resolvedPhotoLayout === 'full' ? 'p-3' : 'p-2'"
+                >
+                  <div
+                    class="flex w-full items-center justify-center overflow-hidden bg-stone-200/70"
+                    :class="resolvedPhotoLayout === 'full' ? 'h-96' : (resolvedPhotoLayout === 'compact' ? 'h-32' : 'h-48')"
+                  >
                     <img :src="item.dataUrl" :alt="item.caption" class="max-h-full max-w-full object-contain" />
                   </div>
-                  <figcaption class="mt-2 text-[11px] leading-snug">
+                  <figcaption
+                    class="mt-2 leading-snug"
+                    :class="resolvedPhotoLayout === 'full' ? 'text-xs' : 'text-[11px]'"
+                  >
                     <div class="font-bold text-brand-800" x-text="'Kegiatan #' + item.activityIndex + ' • ' + formatTanggalPendek(item.tanggal)"></div>
                     <div class="mt-0.5 line-clamp-2 text-stone-800" x-text="item.caption || item.uraian"></div>
                   </figcaption>
