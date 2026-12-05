@@ -8,6 +8,7 @@ const TAB_ROUTES = {
   pdf: '/pdf',
   profile: '/profil',
   users: '/pengguna',
+  guide: '/petunjuk',
 };
 
 const ROUTE_TO_TAB = {
@@ -17,6 +18,9 @@ const ROUTE_TO_TAB = {
   '/pdf': 'pdf',
   '/profil': 'profile',
   '/pengguna': 'users',
+  '/petunjuk': 'guide',
+  '/panduan': 'guide',
+  '/tutorial': 'guide',
 };
 
 const routerMethods = {

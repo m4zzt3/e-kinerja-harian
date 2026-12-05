@@ -298,7 +298,7 @@
       <span class="font-medium text-stone-500">Dibuat oleh Mazte Projek</span>
     </footer>
   </section>
-</div>
+</div>
       </div>
     </template>
 
@@ -380,6 +380,20 @@
         </button>
       </template>
     </nav>
+
+    <!-- Bantuan & Panduan -->
+    <p class="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-wider text-stone-400">Bantuan</p>
+    <nav class="space-y-1" aria-label="Menu bantuan">
+      <button
+        type="button"
+        @click="switchTab('guide')"
+        class="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition"
+        :class="activeTab === 'guide' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'"
+      >
+        <i class="fa-solid fa-book-open w-4 text-center" :class="activeTab === 'guide' ? 'text-brand-700' : 'text-stone-400'"></i>
+        <span>Petunjuk &amp; Tutorial</span>
+      </button>
+    </nav>
   </div>
 
   <!-- Sidebar Footer (Status & Identitas Pengembang Wajib) -->
@@ -390,7 +404,7 @@
     </div>
     <p class="text-[11px] font-medium text-stone-400">Dibuat oleh Mazte Projek</p>
   </div>
-</aside>
+</aside>
 
           <!-- Main Content Column -->
           <div class="flex min-w-0 flex-1 flex-col">
@@ -405,7 +419,7 @@
       </div>
       <div class="min-w-0">
         <p class="truncate text-sm font-bold leading-tight text-ink lg:hidden">E-Kinerja Harian</p>
-        <p class="hidden truncate text-sm font-semibold text-ink lg:block" x-text="activeTab === 'daily' ? 'Catatan Kegiatan Harian' : (activeTab === 'rhk' ? 'Daftar RHK (Rencana Hasil Kerja)' : (activeTab === 'pdf' ? 'Preview & Export PDF' : (activeTab === 'profile' ? 'Profil & Kop Surat' : 'Kelola Pengguna')))"></p>
+        <p class="hidden truncate text-sm font-semibold text-ink lg:block" x-text="activeTab === 'daily' ? 'Catatan Kegiatan Harian' : (activeTab === 'rhk' ? 'Daftar RHK (Rencana Hasil Kerja)' : (activeTab === 'pdf' ? 'Preview & Export PDF' : (activeTab === 'profile' ? 'Profil & Kop Surat' : (activeTab === 'guide' ? 'Petunjuk & Tutorial' : 'Kelola Pengguna'))))"></p>
         <p class="truncate text-[11px] text-stone-500" x-text="(profile && profile.unitKerja) ? profile.unitKerja : ((profile && profile.instansi) ? profile.instansi : 'Data Dukung Laporan PDF')"></p>
       </div>
     </div>
@@ -493,6 +507,16 @@
               <span>Profil &amp; Kop Surat</span>
             </button>
 
+            <button
+              type="button"
+              @click="switchTab('guide')"
+              class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition lg:hidden"
+              :class="activeTab === 'guide' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-700 hover:bg-stone-100 hover:text-ink'"
+            >
+              <i class="fa-solid fa-book-open w-4 text-center text-brand-700"></i>
+              <span>Petunjuk &amp; Tutorial</span>
+            </button>
+
             <template x-if="isSuperAdmin">
               <button
                 type="button"
@@ -543,12 +567,12 @@
       </button>
     </div>
   </div>
-</template>
+</template>
 
             <!-- Main Workspace -->
             <main class="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-10">
               <!-- Loading (only shown when no cache on first open) -->
-              <template x-if="isLoadingWorkspace && activeTab !== 'users'">
+              <template x-if="isLoadingWorkspace && activeTab !== 'users' && activeTab !== 'guide'">
                 <div class="flex min-h-[50vh] flex-col items-center justify-center gap-2 text-stone-500">
                   <i class="fa-solid fa-circle-notch fa-spin text-2xl text-brand-700"></i>
                   <p class="text-sm">Memuat data laporan...</p>
@@ -556,7 +580,7 @@
               </template>
 
               <!-- Load Error -->
-              <template x-if="!isLoadingWorkspace && loadError && activeTab !== 'users'">
+              <template x-if="!isLoadingWorkspace && loadError && activeTab !== 'users' && activeTab !== 'guide'">
                 <div class="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800">
                   <p class="font-semibold">Gagal memuat ruang dokumen</p>
                   <p class="mt-1" x-text="loadError"></p>
@@ -864,7 +888,7 @@
       </section>
     </template>
   </div>
-</div>
+</div>
                   </div>
 
                   <div
@@ -1048,7 +1072,7 @@
       </div>
     </section>
   </template>
-</div>
+</div>
                   </div>
 
                   <div
@@ -1609,7 +1633,7 @@
       </article>
     </div>
   </template>
-</div>
+</div>
                   </div>
 
                   <div
@@ -2253,7 +2277,7 @@
       </div>
     </div>
   </section>
-</div>
+</div>
                   </div>
                 </div>
               </template>
@@ -2465,6 +2489,611 @@
       </div>
     </div>
   </template>
+</div>
+              </div>
+
+              <!-- Petunjuk & Tutorial Tab -->
+              <div
+                x-show="activeTab === 'guide'"
+                x-transition:enter="transition ease-out duration-200"
+                x-transition:enter-start="opacity-0 translate-y-2"
+                x-transition:enter-end="opacity-100 translate-y-0"
+              >
+<div
+  class="space-y-6"
+  x-data="{
+    activeTopic: 'all',
+    openFaq: 0
+  }"
+>
+  <!-- Header -->
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <div class="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-800">
+        <i class="fa-solid fa-book-open"></i>
+        Panduan Penggunaan Aplikasi
+      </div>
+      <h1 class="mt-1.5 text-2xl font-bold tracking-tight text-ink">Petunjuk &amp; Tutorial E-Kinerja Harian</h1>
+      <p class="mt-1 text-sm text-stone-600">
+        Ikuti langkah-langkah berikut untuk melengkapi profil, menyusun RHK, mencatat kegiatan harian beserta foto, hingga mencetak PDF resmi.
+      </p>
+    </div>
+
+    <button
+      type="button"
+      @click="openAddActivityModal()"
+      class="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 active:scale-[0.99]"
+    >
+      <i class="fa-solid fa-plus text-xs"></i>
+      Mulai Catat Kegiatan
+    </button>
+  </div>
+
+  <!-- Alur Cepat 4 Langkah -->
+  <section class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+      <div class="flex items-center gap-2">
+        <i class="fa-solid fa-route text-brand-700"></i>
+        <h2 class="text-base font-semibold text-ink">Alur Cepat Penggunaan (4 Langkah)</h2>
+      </div>
+      <span class="text-xs text-stone-500">Urutan terbaik untuk pengguna baru</span>
+    </div>
+
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <!-- Langkah 1 -->
+      <div class="flex flex-col justify-between rounded-xl border border-stone-200/80 bg-[#f8f7f4] p-4">
+        <div>
+          <div class="mb-2.5 flex items-center justify-between">
+            <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-brand-700 font-mono text-xs font-bold text-white">01</span>
+            <i class="fa-solid fa-user-gear text-sm text-brand-700"></i>
+          </div>
+          <h3 class="text-sm font-semibold text-ink">Lengkapi Profil &amp; Kop</h3>
+          <p class="mt-1 text-xs leading-relaxed text-stone-600">
+            Isi identitas pegawai, atasan langsung, kop surat, serta unggah tanda tangan &amp; stempel satu kali saja.
+          </p>
+        </div>
+        <button
+          type="button"
+          @click="switchTab('profile')"
+          class="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 transition hover:text-brand-800"
+        >
+          <span>Buka Profil</span>
+          <i class="fa-solid fa-arrow-right text-[10px]"></i>
+        </button>
+      </div>
+
+      <!-- Langkah 2 -->
+      <div class="flex flex-col justify-between rounded-xl border border-stone-200/80 bg-[#f8f7f4] p-4">
+        <div>
+          <div class="mb-2.5 flex items-center justify-between">
+            <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-brand-700 font-mono text-xs font-bold text-white">02</span>
+            <i class="fa-solid fa-bullseye text-sm text-brand-700"></i>
+          </div>
+          <h3 class="text-sm font-semibold text-ink">Simpan Daftar RHK</h3>
+          <p class="mt-1 text-xs leading-relaxed text-stone-600">
+            Daftarkan RHK Anda sekali agar tinggal memilih dari dropdown saat mencatat kegiatan harian.
+          </p>
+        </div>
+        <button
+          type="button"
+          @click="switchTab('rhk')"
+          class="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 transition hover:text-brand-800"
+        >
+          <span>Buka Daftar RHK</span>
+          <i class="fa-solid fa-arrow-right text-[10px]"></i>
+        </button>
+      </div>
+
+      <!-- Langkah 3 -->
+      <div class="flex flex-col justify-between rounded-xl border border-stone-200/80 bg-[#f8f7f4] p-4">
+        <div>
+          <div class="mb-2.5 flex items-center justify-between">
+            <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-brand-700 font-mono text-xs font-bold text-white">03</span>
+            <i class="fa-solid fa-clipboard-list text-sm text-brand-700"></i>
+          </div>
+          <h3 class="text-sm font-semibold text-ink">Catat Kegiatan &amp; Foto</h3>
+          <p class="mt-1 text-xs leading-relaxed text-stone-600">
+            Rekam aktivitas kerja, output, volume, serta lampirkan foto dokumentasi (unggah atau <span class="font-mono">Ctrl+V</span>).
+          </p>
+        </div>
+        <button
+          type="button"
+          @click="openAddActivityModal()"
+          class="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 transition hover:text-brand-800"
+        >
+          <span>Catat Sekarang</span>
+          <i class="fa-solid fa-arrow-right text-[10px]"></i>
+        </button>
+      </div>
+
+      <!-- Langkah 4 -->
+      <div class="flex flex-col justify-between rounded-xl border border-stone-200/80 bg-[#f8f7f4] p-4">
+        <div>
+          <div class="mb-2.5 flex items-center justify-between">
+            <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-brand-700 font-mono text-xs font-bold text-white">04</span>
+            <i class="fa-solid fa-file-pdf text-sm text-brand-700"></i>
+          </div>
+          <h3 class="text-sm font-semibold text-ink">Preview &amp; Unduh PDF</h3>
+          <p class="mt-1 text-xs leading-relaxed text-stone-600">
+            Pilih periode harian atau rekap bulanan, atur kertas A4/F4, cek tampilan, lalu unduh file <span class="font-mono">.pdf</span>.
+          </p>
+        </div>
+        <button
+          type="button"
+          @click="switchTab('pdf')"
+          class="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 transition hover:text-brand-800"
+        >
+          <span>Buka Export PDF</span>
+          <i class="fa-solid fa-arrow-right text-[10px]"></i>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Filter Topik Panduan -->
+  <div class="flex flex-wrap items-center gap-2 rounded-2xl border border-stone-200/90 bg-white p-3 shadow-soft">
+    <button
+      type="button"
+      @click="activeTopic = 'all'"
+      class="rounded-xl px-3 py-1.5 text-xs font-semibold transition"
+      :class="activeTopic === 'all' ? 'bg-brand-700 text-white shadow-sm' : 'bg-stone-100 text-stone-700 hover:bg-stone-200/80'"
+    >
+      Semua Topik
+    </button>
+    <button
+      type="button"
+      @click="activeTopic = 'profil'"
+      class="rounded-xl px-3 py-1.5 text-xs font-semibold transition"
+      :class="activeTopic === 'profil' ? 'bg-brand-700 text-white shadow-sm' : 'bg-stone-100 text-stone-700 hover:bg-stone-200/80'"
+    >
+      1. Profil, Kop &amp; TTD
+    </button>
+    <button
+      type="button"
+      @click="activeTopic = 'rhk'"
+      class="rounded-xl px-3 py-1.5 text-xs font-semibold transition"
+      :class="activeTopic === 'rhk' ? 'bg-brand-700 text-white shadow-sm' : 'bg-stone-100 text-stone-700 hover:bg-stone-200/80'"
+    >
+      2. Daftar RHK
+    </button>
+    <button
+      type="button"
+      @click="activeTopic = 'kegiatan'"
+      class="rounded-xl px-3 py-1.5 text-xs font-semibold transition"
+      :class="activeTopic === 'kegiatan' ? 'bg-brand-700 text-white shadow-sm' : 'bg-stone-100 text-stone-700 hover:bg-stone-200/80'"
+    >
+      3. Catat Kegiatan &amp; Foto
+    </button>
+    <button
+      type="button"
+      @click="activeTopic = 'pdf'"
+      class="rounded-xl px-3 py-1.5 text-xs font-semibold transition"
+      :class="activeTopic === 'pdf' ? 'bg-brand-700 text-white shadow-sm' : 'bg-stone-100 text-stone-700 hover:bg-stone-200/80'"
+    >
+      4. Preview &amp; Export PDF
+    </button>
+    <button
+      type="button"
+      @click="activeTopic = 'backup'"
+      class="rounded-xl px-3 py-1.5 text-xs font-semibold transition"
+      :class="activeTopic === 'backup' ? 'bg-brand-700 text-white shadow-sm' : 'bg-stone-100 text-stone-700 hover:bg-stone-200/80'"
+    >
+      5. Backup &amp; Keamanan
+    </button>
+    <template x-if="isSuperAdmin">
+      <button
+        type="button"
+        @click="activeTopic = 'admin'"
+        class="rounded-xl px-3 py-1.5 text-xs font-semibold transition"
+        :class="activeTopic === 'admin' ? 'bg-brand-700 text-white shadow-sm' : 'bg-stone-100 text-stone-700 hover:bg-stone-200/80'"
+      >
+        6. Panel Super Admin
+      </button>
+    </template>
+  </div>
+
+  <!-- Panduan Detail per Modul -->
+  <div class="space-y-4">
+    <!-- BAGIAN 1: PROFIL, KOP SURAT, TTD & STEMPEL -->
+    <section
+      x-show="activeTopic === 'all' || activeTopic === 'profil'"
+      class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft"
+    >
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+        <div class="flex items-center gap-3">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+            <i class="fa-solid fa-user-gear"></i>
+          </div>
+          <div>
+            <h2 class="text-base font-semibold text-ink">1. Mengatur Profil Pegawai, Kop Surat, TTD &amp; Stempel</h2>
+            <p class="text-xs text-stone-500">Dilakukan satu kali di awal agar otomatis terisi di setiap laporan PDF</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          @click="switchTab('profile')"
+          class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-[#f8f7f4] px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:border-brand-300"
+        >
+          <span>Buka Halaman Profil</span>
+          <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+        </button>
+      </div>
+
+      <ol class="space-y-2.5 text-sm leading-relaxed text-stone-700">
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">1</span>
+          <span>Buka menu <strong>Profil &amp; Kop Surat</strong> melalui dropdown profil di pojok kanan atas (atau tab <strong>Profil</strong> di navigasi bawah HP).</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">2</span>
+          <span>Lengkapi <strong>Identitas Pegawai</strong> (Nama &amp; Gelar, NIP/NI PPPK, Pangkat/Golongan, Jabatan, Unit Kerja, Instansi, serta <strong>Kota/Kabupaten</strong> untuk tempat tanda tangan).</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">3</span>
+          <span>Isi data <strong>Atasan Langsung</strong> &amp; <strong>Kop Surat</strong>. Jika instansi sudah disiapkan admin, cukup klik tombol <strong>Sinkron Atasan dari Admin</strong> dan <strong>Sinkron Kop dari Admin</strong> agar langsung seragam.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">4</span>
+          <span>Unggah <strong>Logo Kiri</strong> / <strong>Logo Kanan</strong>, centang <strong>Tampilkan Kop Surat di PDF</strong>, lalu cek tampilan langsung pada kotak <strong>Preview Kop Surat PDF</strong>.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">5</span>
+          <span>Unggah <strong>TTD Pegawai</strong>, <strong>TTD Atasan</strong>, dan <strong>Stempel Instansi</strong> (disarankan format PNG transparan). Atur posisinya langsung di <strong>Studio Preview TTD &amp; Stempel</strong>: seret tengah untuk geser, tarik titik pojok untuk ubah skala, tarik titik sisi untuk ubah lebar/tinggi, dan tarik ikon putar di atas untuk memiringkan.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">6</span>
+          <span>Akhiri dengan menekan tombol <strong>Simpan Profil &amp; Pengaturan</strong>.</span>
+        </li>
+      </ol>
+
+      <div class="mt-4 space-y-2">
+        <div class="flex items-start gap-2.5 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs text-brand-900">
+          <i class="fa-solid fa-arrows-rotate mt-0.5 shrink-0 text-brand-700"></i>
+          <span><strong>Tips Praktis (Sinkron Admin):</strong> Pegawai tidak perlu mengisi ulang Kop Surat, logo, maupun data atasan, TTD atasan, dan stempel secara manual. Di halaman <strong>Profil &amp; Kop Surat</strong>, cukup klik tombol <strong>Sinkron Atasan dari Admin</strong> dan <strong>Sinkron Kop dari Admin</strong> — seluruh pengaturan terbaru dari Admin akan langsung tersalin dan tersimpan otomatis.</span>
+        </div>
+        <div class="flex items-start gap-2.5 rounded-xl border border-stone-200/80 bg-[#f8f7f4] px-3.5 py-2.5 text-xs text-stone-700">
+          <i class="fa-solid fa-lightbulb mt-0.5 shrink-0 text-brand-700"></i>
+          <span><strong>Tips Alamat Kop:</strong> Pada kolom <em>Alamat Instansi</em> di Kop Surat, Anda dapat menekan <kbd class="rounded border border-stone-300 bg-white px-1.5 py-0.5 font-mono text-[10px] text-ink">Enter</kbd> untuk membuat 2 baris rapi (misalnya baris 1 alamat jalan, baris 2 telepon/email).</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- BAGIAN 2: DAFTAR RHK -->
+    <section
+      x-show="activeTopic === 'all' || activeTopic === 'rhk'"
+      class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft"
+    >
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+        <div class="flex items-center gap-3">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+            <i class="fa-solid fa-bullseye"></i>
+          </div>
+          <div>
+            <h2 class="text-base font-semibold text-ink">2. Mengelola Daftar RHK (Rencana Hasil Kerja)</h2>
+            <p class="text-xs text-stone-500">Simpan master RHK agar pencatatan harian lebih cepat dan konsisten</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          @click="switchTab('rhk')"
+          class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-[#f8f7f4] px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:border-brand-300"
+        >
+          <span>Buka Daftar RHK</span>
+          <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+        </button>
+      </div>
+
+      <ol class="space-y-2.5 text-sm leading-relaxed text-stone-700">
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">1</span>
+          <span>Masuk ke menu <strong>Daftar RHK</strong> di sidebar (PC) atau tab <strong>RHK</strong> di navigasi bawah (HP).</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">2</span>
+          <span>Ketik <strong>Nama / Uraian RHK</strong> sesuai SKP Anda. Anda juga dapat mengisi <strong>Indikator Kinerja</strong> dan <strong>Satuan Default</strong> (opsional, misalnya: <em>Dokumen</em>, <em>Laporan</em>, atau <em>Kegiatan</em>).</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">3</span>
+          <span>Klik <strong>Tambahkan ke Daftar RHK</strong>. Setiap RHK yang tersimpan otomatis muncul di menu dropdown pada form <strong>Catat Kegiatan</strong>.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">4</span>
+          <span>Jika sebelumnya Anda sudah memiliki catatan kegiatan dengan RHK manual, klik tombol <strong>Impor RHK dari Catatan Terdahulu</strong> di kanan atas untuk langsung menyimpannya ke daftar master.</span>
+        </li>
+      </ol>
+
+      <div class="mt-4 flex items-start gap-2.5 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs text-brand-900">
+        <i class="fa-solid fa-file-import mt-0.5 shrink-0 text-brand-700"></i>
+        <span><strong>Tips RHK Manual &amp; Impor:</strong> RHK juga bisa diketik secara <strong>manual</strong> langsung saat mengisi form <strong>Catat Kegiatan</strong> (pilih opsi <em>+ Tulis RHK manual lainnya...</em> pada dropdown RHK). Setelah itu, buka menu <strong>Daftar RHK</strong> lalu klik <strong>Impor RHK dari Catatan Terdahulu</strong> agar RHK manual tersebut otomatis tersimpan di Daftar RHK dan tinggal pilih lewat dropdown di kemudian hari.</span>
+      </div>
+    </section>
+
+    <!-- BAGIAN 3: CATAT KEGIATAN & LAMPIRAN FOTO -->
+    <section
+      x-show="activeTopic === 'all' || activeTopic === 'kegiatan'"
+      class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft"
+    >
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+        <div class="flex items-center gap-3">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+            <i class="fa-solid fa-clipboard-list"></i>
+          </div>
+          <div>
+            <h2 class="text-base font-semibold text-ink">3. Mencatat Kegiatan Harian &amp; Lampiran Foto</h2>
+            <p class="text-xs text-stone-500">Catat aktivitas harian lengkap dengan durasi, volume output, dan bukti foto</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          @click="switchTab('daily')"
+          class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-[#f8f7f4] px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:border-brand-300"
+        >
+          <span>Buka Catatan Harian</span>
+          <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+        </button>
+      </div>
+
+      <ol class="space-y-2.5 text-sm leading-relaxed text-stone-700">
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">1</span>
+          <span>Klik tombol <strong>Catat Kegiatan</strong> (di sidebar kiri PC, tombol <strong>Catat</strong> di kanan atas HP, atau <strong>Tambah Kegiatan</strong> di halaman Catatan Harian).</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">2</span>
+          <span>Pilih <strong>Tanggal</strong>, <strong>Jam Mulai</strong>, dan <strong>Jam Selesai</strong> menggunakan pemilih klik-langsung. Total durasi pengerjaan dihitung otomatis.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">3</span>
+          <span>Pilih <strong>RHK</strong> dari dropdown (atau pilih <em>+ Tulis RHK manual lainnya...</em>), lalu isi <strong>Uraian Kegiatan</strong>, <strong>Output / Hasil</strong>, <strong>Jumlah &amp; Satuan</strong>, serta <strong>Keterangan</strong> bila perlu.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">4</span>
+          <span>
+            Tambahkan <strong>Lampiran Foto Dokumentasi</strong> dengan 3 cara praktis:
+            <ul class="mt-1.5 space-y-1 pl-4 text-xs text-stone-600">
+              <li class="list-disc"><strong>Pilih File:</strong> klik kotak unggah untuk memilih satu atau banyak foto dari perangkat/galeri HP.</li>
+              <li class="list-disc"><strong>Seret &amp; Lepas (Drag &amp; Drop):</strong> tarik file foto langsung ke area lampiran (PC).</li>
+              <li class="list-disc"><strong>Tempel Clipboard:</strong> tekan <kbd class="rounded border border-stone-300 bg-[#f8f7f4] px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl+V</kbd> atau klik tombol <strong>Tempel Clipboard (Ctrl+V)</strong> untuk langsung menempel screenshot!</li>
+            </ul>
+          </span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">5</span>
+          <span>Tulis caption keterangan di bawah masing-masing foto bila diperlukan, lalu klik <strong>Simpan Kegiatan</strong>. Semua foto otomatis dikompresi ringan agar hemat ruang dan cepat saat export PDF.</span>
+        </li>
+      </ol>
+
+      <div class="mt-4 flex items-start gap-2.5 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs text-brand-900">
+        <i class="fa-solid fa-lightbulb mt-0.5 shrink-0 text-brand-700"></i>
+        <span><strong>Tips Harian:</strong> Gunakan tombol <strong>Duplikat</strong> (<i class="fa-regular fa-copy"></i>) pada baris kegiatan untuk menyalin aktivitas rutin ke tanggal hari ini tanpa mengetik ulang, atau klik tombol <strong>PDF</strong> di sebelah kanan kegiatan untuk langsung mencetak 1 kegiatan tersebut.</span>
+      </div>
+    </section>
+
+    <!-- BAGIAN 4: PREVIEW & EXPORT PDF -->
+    <section
+      x-show="activeTopic === 'all' || activeTopic === 'pdf'"
+      class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft"
+    >
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+        <div class="flex items-center gap-3">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+            <i class="fa-solid fa-file-pdf"></i>
+          </div>
+          <div>
+            <h2 class="text-base font-semibold text-ink">4. Preview &amp; Export PDF Resmi (A4 / F4)</h2>
+            <p class="text-xs text-stone-500">Siapkan dokumen data dukung siap unggah ke portal E-Kinerja</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          @click="switchTab('pdf')"
+          class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-[#f8f7f4] px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:border-brand-300"
+        >
+          <span>Buka Export PDF</span>
+          <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+        </button>
+      </div>
+
+      <ol class="space-y-2.5 text-sm leading-relaxed text-stone-700">
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">1</span>
+          <span>Buka menu <strong>Preview &amp; Export PDF</strong>. Pilih salah satu dari 4 mode laporan: <strong>Per Kegiatan</strong>, <strong>1 Hari</strong>, <strong>Rentang Tanggal</strong>, atau <strong>Rekap Bulanan</strong>.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">2</span>
+          <span>Tentukan tanggal/bulan laporan serta <strong>Tanggal Tanda Tangan</strong> yang tertera di bagian bawah dokumen.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">3</span>
+          <span>Sesuaikan <strong>Format Kertas &amp; Elemen</strong>: ukuran kertas (<strong>A4</strong> atau <strong>F4 / Folio</strong>), jenis font (<strong>Times New Roman</strong> atau <strong>Arial / Helvetica</strong>), ukuran lampiran foto (<em>Otomatis</em>, <em>Penuh 1 Kolom</em>, <em>Sedang 2 Kolom</em>, atau <em>Ringkas 2 Kolom</em>), serta centang elemen yang ingin ditampilkan.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">4</span>
+          <span>Periksa dokumen pada area <strong>Preview Kertas</strong>. Jika menemukan kesalahan ketik pada uraian, klik tombol <strong>Edit</strong> di kanan atas untuk memperbaiki langsung tanpa keluar dari halaman PDF.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-stone-100 font-mono text-[11px] font-bold text-brand-800">5</span>
+          <span>Klik <strong>Unduh PDF (.pdf)</strong> untuk menyimpan file PDF siap unggah, atau klik <strong>Cetak</strong> untuk mencetak langsung ke printer.</span>
+        </li>
+      </ol>
+
+      <div class="mt-4 flex items-start gap-2.5 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs text-brand-900">
+        <i class="fa-solid fa-circle-info mt-0.5 shrink-0 text-brand-700"></i>
+        <span><strong>Info Ukuran File:</strong> Setelah diunduh, sistem otomatis menampilkan jumlah halaman dan ukuran file (KB/MB). Jika ukuran di atas 2 MB, kurangi jumlah foto per laporan atau ubah tata letak foto agar sesuai batas unggah portal E-Kinerja.</span>
+      </div>
+    </section>
+
+    <!-- BAGIAN 5: BACKUP, KEAMANAN & TAMPILAN -->
+    <section
+      x-show="activeTopic === 'all' || activeTopic === 'backup'"
+      class="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-soft"
+    >
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+        <div class="flex items-center gap-3">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+            <i class="fa-solid fa-shield-halved"></i>
+          </div>
+          <div>
+            <h2 class="text-base font-semibold text-ink">5. Backup Data, Ganti Password &amp; Pengaturan Tampilan</h2>
+            <p class="text-xs text-stone-500">Jaga keamanan akun, arsipkan data berkala, dan sesuaikan kenyamanan tampilan</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          @click="switchTab('profile')"
+          class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-[#f8f7f4] px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:border-brand-300"
+        >
+          <span>Buka Keamanan &amp; Backup</span>
+          <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div class="rounded-xl border border-stone-200/80 bg-[#f8f7f4] p-3.5">
+          <div class="mb-1.5 flex items-center gap-2 text-xs font-semibold text-ink">
+            <i class="fa-solid fa-key text-brand-700"></i>
+            Ganti Password
+          </div>
+          <p class="text-xs leading-relaxed text-stone-600">
+            Buka <strong>Profil</strong> lalu gulir ke bagian <strong>Keamanan Akun</strong>. Masukkan password saat ini dan password baru (min. 4 karakter), lalu klik <strong>Perbarui Password</strong>.
+          </p>
+        </div>
+
+        <div class="rounded-xl border border-stone-200/80 bg-[#f8f7f4] p-3.5">
+          <div class="mb-1.5 flex items-center gap-2 text-xs font-semibold text-ink">
+            <i class="fa-solid fa-database text-brand-700"></i>
+            Backup &amp; Restore (.json)
+          </div>
+          <p class="text-xs leading-relaxed text-stone-600">
+            Klik <strong>Unduh Backup (.json)</strong> di halaman Profil untuk menyimpan salinan profil, kegiatan, dan foto. Saat memulihkan, pilih mode <strong>Gabungkan data</strong> atau <strong>Timpa semua data</strong>.
+          </p>
+        </div>
+
+        <div class="rounded-xl border border-stone-200/80 bg-[#f8f7f4] p-3.5">
+          <div class="mb-1.5 flex items-center gap-2 text-xs font-semibold text-ink">
+            <i class="fa-solid fa-moon text-brand-700"></i>
+            Mode Gelap &amp; Akses Mobile
+          </div>
+          <p class="text-xs leading-relaxed text-stone-600">
+            Ganti tema terang/gelap lewat ikon bulan/matahari di kanan atas. Di HP, menu <strong>Petunjuk</strong> dan <strong>Profil</strong> tersedia di dropdown akun kanan atas; lembar preview PDF selalu tetap putih akurat.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- BAGIAN 6: KHUSUS SUPER ADMIN -->
+    <template x-if="isSuperAdmin">
+      <section
+        x-show="activeTopic === 'all' || activeTopic === 'admin'"
+        class="rounded-2xl border border-brand-200 bg-white p-5 shadow-soft"
+      >
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+          <div class="flex items-center gap-3">
+            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white">
+              <i class="fa-solid fa-users-gear"></i>
+            </div>
+            <div>
+              <h2 class="text-base font-semibold text-ink">6. Panduan Khusus Super Admin</h2>
+              <p class="text-xs text-stone-500">Kelola akun pegawai, supervisi dokumen, dan koneksi Google Sheets</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            @click="switchTab('users')"
+            class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-[#f8f7f4] px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:border-brand-300"
+          >
+            <span>Buka Kelola Pengguna</span>
+            <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+          </button>
+        </div>
+
+        <ol class="space-y-2.5 text-sm leading-relaxed text-stone-700">
+          <li class="flex items-start gap-2.5">
+            <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-brand-50 font-mono text-[11px] font-bold text-brand-800">1</span>
+            <span><strong>Tambah Akun Pegawai:</strong> Di menu <strong>Kelola Pengguna</strong>, klik <strong>Tambah Pengguna Baru</strong>. Centang salin Kop Surat dari Admin agar pegawai baru langsung memiliki kop resmi instansi.</span>
+          </li>
+          <li class="flex items-start gap-2.5">
+            <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-brand-50 font-mono text-[11px] font-bold text-brand-800">2</span>
+            <span><strong>Supervisi &amp; Cetak PDF Pegawai:</strong> Klik tombol <strong>Buka Dokumen</strong> pada baris pegawai untuk meninjau catatan harian atau membantu mencetak PDF-nya. Klik <strong>Kembali ke Dokumen Saya</strong> pada banner atas untuk kembali ke akun Anda.</span>
+          </li>
+          <li class="flex items-start gap-2.5">
+            <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-brand-50 font-mono text-[11px] font-bold text-brand-800">3</span>
+            <span><strong>Koneksi Database Cloud:</strong> Klik <strong>Atur Koneksi Database</strong> untuk mengganti atau menguji URL Web App Google Apps Script (<span class="font-mono">/exec</span>) secara langsung.</span>
+          </li>
+        </ol>
+      </section>
+    </template>
+  </div>
+
+  <!-- FAQ / Tanya Jawab Singkat -->
+  <section class="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-soft">
+    <div class="flex items-center gap-2 border-b border-stone-100 bg-[#f8f7f4] px-5 py-3.5">
+      <i class="fa-solid fa-circle-question text-brand-700"></i>
+      <h2 class="text-sm font-semibold text-ink">Pertanyaan yang Sering Ditanyakan (FAQ)</h2>
+    </div>
+
+    <div class="divide-y divide-stone-100">
+      <!-- FAQ 1 -->
+      <div>
+        <button
+          type="button"
+          @click="openFaq = openFaq === 1 ? null : 1"
+          class="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition hover:bg-stone-50"
+        >
+          <span class="text-sm font-semibold text-ink">Apakah data saya aman jika browser ditutup atau buka dari HP/PC lain?</span>
+          <i class="fa-solid fa-chevron-down shrink-0 text-xs text-stone-400 transition-transform" :class="openFaq === 1 ? 'rotate-180 text-brand-700' : ''"></i>
+        </button>
+        <div x-show="openFaq === 1" class="px-5 pb-4 text-xs leading-relaxed text-stone-600">
+          Ya. Selama status aplikasi <strong>Online</strong>, seluruh profil, daftar RHK, catatan kegiatan, dan lampiran foto tersimpan otomatis di database Google Sheets sesuai akun masing-masing. Aplikasi juga menyimpan cache lokal di perangkat agar halaman terbuka cepat, lalu menyinkronkan data terbaru di latar belakang.
+        </div>
+      </div>
+
+      <!-- FAQ 2 -->
+      <div>
+        <button
+          type="button"
+          @click="openFaq = openFaq === 2 ? null : 2"
+          class="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition hover:bg-stone-50"
+        >
+          <span class="text-sm font-semibold text-ink">Bagaimana cara mengatur posisi tanda tangan &amp; stempel agar pas di atas nama?</span>
+          <i class="fa-solid fa-chevron-down shrink-0 text-xs text-stone-400 transition-transform" :class="openFaq === 2 ? 'rotate-180 text-brand-700' : ''"></i>
+        </button>
+        <div x-show="openFaq === 2" class="px-5 pb-4 text-xs leading-relaxed text-stone-600">
+          Buka menu <strong>Profil &amp; Kop Surat</strong>, lalu gulir ke bagian <strong>Preview &amp; Atur Tanda Tangan dan Stempel</strong>. Klik dan seret gambar TTD/stempel langsung di kertas pratinjau, tarik titik pojok/sisi untuk mengubah ukuran, atau tarik ikon putar di bagian atas. Setelah pas, jangan lupa klik <strong>Simpan Profil &amp; Pengaturan</strong> di bawah.
+        </div>
+      </div>
+
+      <!-- FAQ 3 -->
+      <div>
+        <button
+          type="button"
+          @click="openFaq = openFaq === 3 ? null : 3"
+          class="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition hover:bg-stone-50"
+        >
+          <span class="text-sm font-semibold text-ink">Mengapa ukuran file PDF melebihi 2 MB dan bagaimana cara mengecilkannya?</span>
+          <i class="fa-solid fa-chevron-down shrink-0 text-xs text-stone-400 transition-transform" :class="openFaq === 3 ? 'rotate-180 text-brand-700' : ''"></i>
+        </button>
+        <div x-show="openFaq === 3" class="px-5 pb-4 text-xs leading-relaxed text-stone-600">
+          Ukuran PDF besar biasanya terjadi saat mencetak rekap bulanan dengan sangat banyak lampiran foto sekaligus. Anda dapat memilih mode <strong>1 Hari</strong>, <strong>Per Kegiatan</strong>, atau <strong>Rentang Tanggal</strong> mingguan, atau menonaktifkan centang <strong>Lampiran Foto</strong> jika hanya membutuhkan tabel rekap kegiatan.
+        </div>
+      </div>
+
+      <!-- FAQ 4 -->
+      <div>
+        <button
+          type="button"
+          @click="openFaq = openFaq === 4 ? null : 4"
+          class="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition hover:bg-stone-50"
+        >
+          <span class="text-sm font-semibold text-ink">Di mana letak menu Petunjuk &amp; Tutorial saat membuka dari HP?</span>
+          <i class="fa-solid fa-chevron-down shrink-0 text-xs text-stone-400 transition-transform" :class="openFaq === 4 ? 'rotate-180 text-brand-700' : ''"></i>
+        </button>
+        <div x-show="openFaq === 4" class="px-5 pb-4 text-xs leading-relaxed text-stone-600">
+          Pada tampilan komputer/laptop (PC), menu <strong>Petunjuk &amp; Tutorial</strong> tampil langsung di sidebar kiri. Pada tampilan HP (mobile), ketuk tombol profil di pojok kanan atas untuk membuka dropdown profil, lalu pilih <strong>Petunjuk &amp; Tutorial</strong>.
+        </div>
+      </div>
+    </div>
+  </section>
 </div>
               </div>
 
@@ -2472,7 +3101,7 @@
 <footer class="no-print mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-stone-200/70 pt-4 text-[11px] text-stone-400">
   <span>E-Kinerja Harian — Data Dukung Laporan PDF</span>
   <span class="font-medium text-stone-500">Dibuat oleh Mazte Projek</span>
-</footer>
+</footer>
             </main>
 
             <!-- Mobile Bottom Navigation -->
@@ -2528,7 +3157,7 @@
       <span>Users</span>
     </button>
   </template>
-</nav>
+</nav>
           </div>
         </div>
       </div>
@@ -2823,7 +3452,7 @@
       </form>
     </div>
   </div>
-</template>
+</template>
 <template x-if="userModal.open">
   <div
     class="fixed inset-0 z-50 flex items-end justify-center bg-[#0f1714]/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
@@ -2911,7 +3540,7 @@
       </form>
     </div>
   </div>
-</template>
+</template>
 <!-- Backdrop to catch clicks outside any floating Date/Time/Month popover -->
 <template x-if="picker.type">
   <div class="no-print fixed inset-0 z-[85]" @click="closePicker()" @keydown.escape.window="closePicker()"></div>
@@ -3086,7 +3715,7 @@
       </div>
     </div>
   </div>
-</template>
+</template>
 <!-- Photo Lightbox -->
 <template x-if="lightboxPhoto">
   <div
@@ -3120,7 +3749,7 @@
       <span x-text="toast.text"></span>
     </div>
   </div>
-</template>
+</template>
   </div>
 
   <?!= include('JavaScript'); ?>

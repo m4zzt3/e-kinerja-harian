@@ -8,7 +8,7 @@
       </div>
       <div class="min-w-0">
         <p class="truncate text-sm font-bold leading-tight text-ink lg:hidden">E-Kinerja Harian</p>
-        <p class="hidden truncate text-sm font-semibold text-ink lg:block" x-text="activeTab === 'daily' ? 'Catatan Kegiatan Harian' : (activeTab === 'rhk' ? 'Daftar RHK (Rencana Hasil Kerja)' : (activeTab === 'pdf' ? 'Preview & Export PDF' : (activeTab === 'profile' ? 'Profil & Kop Surat' : 'Kelola Pengguna')))"></p>
+        <p class="hidden truncate text-sm font-semibold text-ink lg:block" x-text="activeTab === 'daily' ? 'Catatan Kegiatan Harian' : (activeTab === 'rhk' ? 'Daftar RHK (Rencana Hasil Kerja)' : (activeTab === 'pdf' ? 'Preview & Export PDF' : (activeTab === 'profile' ? 'Profil & Kop Surat' : (activeTab === 'guide' ? 'Petunjuk & Tutorial' : 'Kelola Pengguna'))))"></p>
         <p class="truncate text-[11px] text-stone-500" x-text="(profile && profile.unitKerja) ? profile.unitKerja : ((profile && profile.instansi) ? profile.instansi : 'Data Dukung Laporan PDF')"></p>
       </div>
     </div>
@@ -94,6 +94,16 @@
             >
               <i class="fa-solid fa-user-gear w-4 text-center text-brand-700"></i>
               <span>Profil &amp; Kop Surat</span>
+            </button>
+
+            <button
+              type="button"
+              @click="switchTab('guide')"
+              class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition lg:hidden"
+              :class="activeTab === 'guide' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-700 hover:bg-stone-100 hover:text-ink'"
+            >
+              <i class="fa-solid fa-book-open w-4 text-center text-brand-700"></i>
+              <span>Petunjuk &amp; Tutorial</span>
             </button>
 
             <template x-if="isSuperAdmin">

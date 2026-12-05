@@ -71,6 +71,20 @@
         </button>
       </template>
     </nav>
+
+    <!-- Bantuan & Panduan -->
+    <p class="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-wider text-stone-400">Bantuan</p>
+    <nav class="space-y-1" aria-label="Menu bantuan">
+      <button
+        type="button"
+        @click="switchTab('guide')"
+        class="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition"
+        :class="activeTab === 'guide' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'"
+      >
+        <i class="fa-solid fa-book-open w-4 text-center" :class="activeTab === 'guide' ? 'text-brand-700' : 'text-stone-400'"></i>
+        <span>Petunjuk &amp; Tutorial</span>
+      </button>
+    </nav>
   </div>
 
   <!-- Sidebar Footer (Status & Identitas Pengembang Wajib) -->
