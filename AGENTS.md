@@ -1,38 +1,41 @@
 # AGENTS.md — E-Kinerja Harian (Data Dukung Laporan PDF)
 
-Aplikasi laporan kinerja harian ASN & rekap periode multi-user berbasis Google Sheets + Google Apps Script (`Code.gs`), dengan lampiran dokumentasi foto terkompresi dan export `.pdf` resmi (A4 & F4/Folio).
+Aplikasi laporan kinerja harian ASN & rekap periode multi-user berbasis Google Sheets + Google Apps Script (`apps-script/Code.gs`), dengan lampiran dokumentasi foto terkompresi dan export `.pdf` resmi (A4 & F4/Folio).
 
 ## Architecture
 
-- Backend: `Code.gs` (Google Apps Script), database: Google Sheets (`Users`, `Profiles`, `Activities`, `Photos`).
+- Backend: `apps-script/Code.gs` (Google Apps Script API), database: Google Sheets (`Users`, `Profiles`, `Activities`, `Photos`).
 - Frontend (**Modular Source of Truth di `src/`**):
-  - `src/html/`: entry shell `index.html` (dengan `<!-- @include ... -->`), `partials/` (`login.html`, `sidebar.html`, `topbar.html`, `mobile-nav.html`, `footer.html`), `views/` (`daily.html`, `pdf.html`, `profile.html`, `users.html`), `modals/` (`activity-form.html`, `user-form.html`, `picker-popovers.html`, `lightbox.html`).
-  - `src/styles/`: `fonts.html`, `base.css`, `print-pdf.css` — auto-discovered oleh `build.js`.
+  - `src/html/`: entry shell `index.html` (dengan `<!-- @include ... -->`), `partials/` (`login.html`, `sidebar.html`, `topbar.html`, `mobile-nav.html`, `footer.html`), `views/` (`daily.html`, `rhk.html`, `pdf.html`, `profile.html`, `users.html`, `guide.html`), `modals/` (`activity-form.html`, `user-form.html`, `picker-popovers.html`, `lightbox.html`).
+  - `src/styles/`: `fonts.html`, `base.css`, `print-pdf.css` — auto-discovered oleh `scripts/build.js`.
   - `src/js/`: modul JS mandiri (`config.js`, `state.js`, `core.js`, `router.js`, `helpers-date-crypto.js`, `helpers-storage.js`, `helpers-pdf.js`, `getters-ekinerja.js`, `actions-auth.js`, `actions-activities.js`, `actions-profile-pdf.js`, `actions-users-pickers.js`, dan `app.js` yang menggabungkan seluruh modul dengan `Object.defineProperties(..., Object.getOwnPropertyDescriptors(...))`).
+- Aset Statis & PWA: `public/` (`favicon.*`, `logo*`, `manifest.json`, `sw.js`) — otomatis disalin ke `dist/` saat build.
+- Dokumentasi Proyek: `docs/` (`DESIGN.md`, `prd.md`).
+- Script Build & Deploy: `scripts/` (`build.js`, `build.sh`, `deploy-firebase.sh`, `deploy-firebase.bat`).
 - Runtime: `google.script.run` di dalam Apps Script, else `runApi()` → `fetchFromAppsScript()` POSTing `{ action, args }` ke `WEB_APP_URLS` (header `'Content-Type': 'text/plain;charset=utf-8'`, diatur di `src/js/config.js`).
-- Routing: SPA Clean URL via History API (`src/js/router.js`: `/login`, `/harian`, `/pdf`, `/profil`, `/pengguna`) dengan isolasi scroll per tab & rewrite SPA di `firebase.json`, `vercel.json`, `serve -s dist`, serta `sw.js`.
-- `doGet()` di `Code.gs` melayani `Index` (fallback ke JSON jika HTML belum ditambahkan ke Apps Script). `doPost()` adalah JSON API entrypoint dengan whitelist `ALLOWED_ACTIONS`.
+- Routing: SPA Clean URL via History API (`src/js/router.js`: `/login`, `/harian`, `/rhk`, `/pdf`, `/profil`, `/pengguna`, `/petunjuk`) dengan isolasi scroll per tab & rewrite SPA di `firebase.json`, `vercel.json`, `serve -s dist`, serta `public/sw.js`.
+- `doGet()` & `doPost()` di `apps-script/Code.gs` melayani JSON API dengan whitelist `ALLOWED_ACTIONS`.
 
 ## Commands
 
 ```bash
 npm install
-npm run build            # build.js: src/ → Index.html, Stylesheet.html, JavaScript.html & dist/
+npm run build            # scripts/build.js: src/ + public/ → dist/
 npm run dev              # serve -s dist -l 5173 (SPA mode)
 npm run deploy:firebase  # build & deploy to Firebase Hosting
-# atau jalankan deploy-firebase.sh / deploy-firebase.bat
+# atau jalankan scripts/deploy-firebase.sh / scripts/deploy-firebase.bat
 ```
 
 Verifikasi utama: `node --check src/js/*.js` dan `npm run build`.
 
 ## Build & deploy
 
-- **Edit source files di `src/`**, jangan edit `dist/` maupun hasil bundle root (`Index.html`, `Stylesheet.html`, `JavaScript.html`) secara langsung. Setelah mengubah `src/`, jalankan `npm run build`.
-- `build.js` otomatis menggabungkan `src/styles/` → `Stylesheet.html`, `src/js/` → `JavaScript.html`, `src/html/` → `Index.html`, serta mengompilasi `dist/index.html` beserta aset PWA + `manifest.json` + `sw.js`.
+- **Edit source files di `src/`** (dan aset statis di `public/`), jangan edit `dist/` secara langsung. Setelah mengubah `src/` atau `public/`, jalankan `npm run build`.
+- `scripts/build.js` otomatis menyalin `public/` → `dist/` serta menggabungkan `src/styles/`, `src/js/`, dan `src/html/` menjadi `dist/index.html`.
 - Hosting options:
-  - **Firebase Hosting**: `firebase.json` + `.firebaserc` + `deploy-firebase.sh` / `deploy-firebase.bat`.
+  - **Firebase Hosting**: `firebase.json` + `.firebaserc` + `scripts/deploy-firebase.sh` / `scripts/deploy-firebase.bat`.
   - **Vercel**: `vercel.json` (`outputDirectory: "dist"`).
-  - **Google Apps Script**: salin `Code.gs`, `Index.html`, `Stylesheet.html`, `JavaScript.html` ke Apps Script Editor.
+  - **Google Apps Script (Backend API)**: salin `apps-script/Code.gs` ke Apps Script Editor lalu deploy Web App (`/exec`).
 
 ## Environment & API layer
 

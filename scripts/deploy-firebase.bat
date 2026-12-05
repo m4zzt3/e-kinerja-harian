@@ -1,6 +1,7 @@
 @echo off
 setlocal enabledelayedexpansion
 chcp 65001 >nul
+cd /d "%~dp0.."
 title Deploy to Firebase Hosting
 
 echo ===================================================

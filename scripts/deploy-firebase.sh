@@ -5,7 +5,7 @@ set -euo pipefail
 #  DEPLOY TO FIREBASE HOSTING (Mazte — Linux / macOS)
 # ==============================================================================
 
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 echo "==================================================="
 echo "      DEPLOY TO FIREBASE HOSTING (Mazte)"
