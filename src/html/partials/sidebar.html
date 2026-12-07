@@ -1,98 +1,204 @@
-<aside class="no-print sticky top-0 hidden h-screen w-64 shrink-0 flex-col justify-between overflow-y-auto border-r border-stone-200/90 bg-white lg:flex">
-  <div class="p-5">
-    <!-- Brand -->
-    <div class="mb-6 flex items-center gap-3">
-      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white shadow-sm">
-        <i class="fa-solid fa-file-lines text-lg"></i>
+<aside
+  @scroll="hideSidebarTooltip()"
+  class="no-print sticky top-0 hidden h-screen shrink-0 flex-col justify-between overflow-y-auto border-r border-stone-200/90 bg-white transition-[width] duration-200 lg:flex"
+  :class="sidebarCollapsed ? 'w-[76px]' : 'w-64'"
+>
+  <div :class="sidebarCollapsed ? 'px-3 py-4' : 'p-5'">
+    <!-- Brand + Collapse/Expand Toggle -->
+    <div
+      class="mb-5 flex"
+      :class="sidebarCollapsed ? 'flex-col items-center gap-2.5' : 'items-center justify-between gap-2'"
+    >
+      <div class="flex min-w-0 items-center gap-3">
+        <div
+          @mouseenter="showSidebarTooltip($event.currentTarget, 'E-Kinerja Harian')"
+          @mouseleave="hideSidebarTooltip()"
+          class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white shadow-sm"
+        >
+          <i class="fa-solid fa-file-lines text-lg"></i>
+        </div>
+        <div x-show="!sidebarCollapsed" class="min-w-0">
+          <p class="truncate text-sm font-bold tracking-tight text-ink">E-Kinerja Harian</p>
+          <p class="truncate text-[11px] text-stone-500">Data Dukung Laporan PDF</p>
+        </div>
       </div>
-      <div class="min-w-0">
-        <p class="truncate text-sm font-bold tracking-tight text-ink">E-Kinerja Harian</p>
-        <p class="truncate text-[11px] text-stone-500">Data Dukung Laporan PDF</p>
-      </div>
+
+      <button
+        type="button"
+        @click="toggleSidebar()"
+        @mouseenter="showSidebarTooltip($event.currentTarget, 'Tampilkan Sidebar')"
+        @mouseleave="hideSidebarTooltip()"
+        @focus="showSidebarTooltip($event.currentTarget, 'Tampilkan Sidebar')"
+        @blur="hideSidebarTooltip()"
+        class="flex shrink-0 items-center justify-center rounded-lg border border-stone-200/90 bg-[#f8f7f4] text-stone-500 transition hover:border-brand-300 hover:text-brand-700"
+        :class="sidebarCollapsed ? 'h-8 w-10' : 'h-8 w-8'"
+        :title="sidebarCollapsed ? 'Tampilkan Sidebar' : 'Sembunyikan Sidebar'"
+        :aria-label="sidebarCollapsed ? 'Tampilkan Sidebar' : 'Sembunyikan Sidebar'"
+        :aria-expanded="!sidebarCollapsed"
+      >
+        <i class="fa-solid text-xs" :class="sidebarCollapsed ? 'fa-angles-right' : 'fa-angles-left'"></i>
+      </button>
     </div>
 
     <!-- Quick Add -->
     <button
       type="button"
-      @click="openAddActivityModal()"
-      class="mb-5 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 active:scale-[0.99]"
+      @click="hideSidebarTooltip(); openAddActivityModal()"
+      @mouseenter="showSidebarTooltip($event.currentTarget, 'Catat Kegiatan')"
+      @mouseleave="hideSidebarTooltip()"
+      @focus="showSidebarTooltip($event.currentTarget, 'Catat Kegiatan')"
+      @blur="hideSidebarTooltip()"
+      class="mb-5 flex items-center justify-center rounded-xl bg-brand-700 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 active:scale-[0.99]"
+      :class="sidebarCollapsed ? 'mx-auto h-10 w-10 px-0' : 'w-full gap-2 px-4 py-2.5'"
+      aria-label="Catat Kegiatan"
     >
       <i class="fa-solid fa-plus text-xs"></i>
-      Catat Kegiatan
+      <span x-show="!sidebarCollapsed" class="whitespace-nowrap">Catat Kegiatan</span>
     </button>
 
     <!-- Navigation -->
-    <p class="mb-2 px-3 text-[10px] font-bold uppercase tracking-wider text-stone-400">Menu Utama</p>
+    <p x-show="!sidebarCollapsed" class="mb-2 px-3 text-[10px] font-bold uppercase tracking-wider text-stone-400">Menu Utama</p>
+    <div x-show="sidebarCollapsed" class="mx-auto mb-3 w-8 border-t border-stone-200/80"></div>
+
     <nav class="space-y-1" aria-label="Menu utama">
       <button
         type="button"
-        @click="switchTab('daily')"
-        class="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition"
-        :class="activeTab === 'daily' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'"
+        @click="hideSidebarTooltip(); switchTab('daily')"
+        @mouseenter="showSidebarTooltip($event.currentTarget, 'Catatan Harian')"
+        @mouseleave="hideSidebarTooltip()"
+        @focus="showSidebarTooltip($event.currentTarget, 'Catatan Harian')"
+        @blur="hideSidebarTooltip()"
+        class="flex items-center rounded-xl text-sm font-medium transition"
+        :class="[
+          sidebarCollapsed ? 'mx-auto h-10 w-10 justify-center px-0' : 'w-full gap-3 px-3.5 py-2.5',
+          activeTab === 'daily' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'
+        ]"
+        aria-label="Catatan Harian"
       >
         <i class="fa-solid fa-clipboard-list w-4 text-center" :class="activeTab === 'daily' ? 'text-brand-700' : 'text-stone-400'"></i>
-        <span>Catatan Harian</span>
+        <span x-show="!sidebarCollapsed" class="truncate">Catatan Harian</span>
       </button>
 
       <button
         type="button"
-        @click="switchTab('rhk')"
-        class="flex w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium transition"
-        :class="activeTab === 'rhk' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'"
+        @click="hideSidebarTooltip(); switchTab('rhk')"
+        @mouseenter="showSidebarTooltip($event.currentTarget, rhkList.length > 0 ? 'Daftar RHK (' + rhkList.length + ')' : 'Daftar RHK')"
+        @mouseleave="hideSidebarTooltip()"
+        @focus="showSidebarTooltip($event.currentTarget, rhkList.length > 0 ? 'Daftar RHK (' + rhkList.length + ')' : 'Daftar RHK')"
+        @blur="hideSidebarTooltip()"
+        class="relative flex items-center rounded-xl text-sm font-medium transition"
+        :class="[
+          sidebarCollapsed ? 'mx-auto h-10 w-10 justify-center px-0' : 'w-full justify-between gap-2 px-3.5 py-2.5',
+          activeTab === 'rhk' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'
+        ]"
+        aria-label="Daftar RHK"
       >
-        <span class="flex items-center gap-3">
+        <span class="flex items-center" :class="sidebarCollapsed ? '' : 'gap-3'">
           <i class="fa-solid fa-bullseye w-4 text-center" :class="activeTab === 'rhk' ? 'text-brand-700' : 'text-stone-400'"></i>
-          <span>Daftar RHK</span>
+          <span x-show="!sidebarCollapsed" class="truncate">Daftar RHK</span>
         </span>
-        <template x-if="rhkList.length > 0">
+        <template x-if="rhkList.length > 0 && !sidebarCollapsed">
           <span class="rounded-full bg-stone-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-stone-600" x-text="rhkList.length"></span>
+        </template>
+        <template x-if="rhkList.length > 0 && sidebarCollapsed">
+          <span class="absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-brand-700 px-1 font-mono text-[9px] font-bold leading-none text-white" x-text="rhkList.length"></span>
         </template>
       </button>
 
       <button
         type="button"
-        @click="switchTab('pdf')"
-        class="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition"
-        :class="activeTab === 'pdf' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'"
+        @click="hideSidebarTooltip(); switchTab('pdf')"
+        @mouseenter="showSidebarTooltip($event.currentTarget, 'Preview & Export PDF')"
+        @mouseleave="hideSidebarTooltip()"
+        @focus="showSidebarTooltip($event.currentTarget, 'Preview & Export PDF')"
+        @blur="hideSidebarTooltip()"
+        class="flex items-center rounded-xl text-sm font-medium transition"
+        :class="[
+          sidebarCollapsed ? 'mx-auto h-10 w-10 justify-center px-0' : 'w-full gap-3 px-3.5 py-2.5',
+          activeTab === 'pdf' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'
+        ]"
+        aria-label="Preview & Export PDF"
       >
         <i class="fa-solid fa-file-pdf w-4 text-center" :class="activeTab === 'pdf' ? 'text-brand-700' : 'text-stone-400'"></i>
-        <span>Preview &amp; Export PDF</span>
+        <span x-show="!sidebarCollapsed" class="truncate">Preview &amp; Export PDF</span>
       </button>
 
       <template x-if="isSuperAdmin">
         <button
           type="button"
-          @click="switchTab('users')"
-          class="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition"
-          :class="activeTab === 'users' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'"
+          @click="hideSidebarTooltip(); switchTab('users')"
+          @mouseenter="showSidebarTooltip($event.currentTarget, 'Kelola Pengguna')"
+          @mouseleave="hideSidebarTooltip()"
+          @focus="showSidebarTooltip($event.currentTarget, 'Kelola Pengguna')"
+          @blur="hideSidebarTooltip()"
+          class="flex items-center rounded-xl text-sm font-medium transition"
+          :class="[
+            sidebarCollapsed ? 'mx-auto h-10 w-10 justify-center px-0' : 'w-full gap-3 px-3.5 py-2.5',
+            activeTab === 'users' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'
+          ]"
+          aria-label="Kelola Pengguna"
         >
           <i class="fa-solid fa-users-gear w-4 text-center" :class="activeTab === 'users' ? 'text-brand-700' : 'text-stone-400'"></i>
-          <span>Kelola Pengguna</span>
+          <span x-show="!sidebarCollapsed" class="truncate">Kelola Pengguna</span>
         </button>
       </template>
     </nav>
 
     <!-- Bantuan & Panduan -->
-    <p class="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-wider text-stone-400">Bantuan</p>
+    <p x-show="!sidebarCollapsed" class="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-wider text-stone-400">Bantuan</p>
+    <div x-show="sidebarCollapsed" class="mx-auto my-3 w-8 border-t border-stone-200/80"></div>
+
     <nav class="space-y-1" aria-label="Menu bantuan">
       <button
         type="button"
-        @click="switchTab('guide')"
-        class="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition"
-        :class="activeTab === 'guide' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'"
+        @click="hideSidebarTooltip(); switchTab('guide')"
+        @mouseenter="showSidebarTooltip($event.currentTarget, 'Petunjuk & Tutorial')"
+        @mouseleave="hideSidebarTooltip()"
+        @focus="showSidebarTooltip($event.currentTarget, 'Petunjuk & Tutorial')"
+        @blur="hideSidebarTooltip()"
+        class="flex items-center rounded-xl text-sm font-medium transition"
+        :class="[
+          sidebarCollapsed ? 'mx-auto h-10 w-10 justify-center px-0' : 'w-full gap-3 px-3.5 py-2.5',
+          activeTab === 'guide' ? 'bg-brand-50 font-semibold text-brand-800' : 'text-stone-600 hover:bg-stone-100 hover:text-ink'
+        ]"
+        aria-label="Petunjuk & Tutorial"
       >
         <i class="fa-solid fa-book-open w-4 text-center" :class="activeTab === 'guide' ? 'text-brand-700' : 'text-stone-400'"></i>
-        <span>Petunjuk &amp; Tutorial</span>
+        <span x-show="!sidebarCollapsed" class="truncate">Petunjuk &amp; Tutorial</span>
       </button>
     </nav>
   </div>
 
   <!-- Sidebar Footer (Status & Identitas Pengembang Wajib) -->
-  <div class="border-t border-stone-100 px-5 py-4">
-    <div class="mb-2 flex items-center gap-2 text-[11px] font-medium text-stone-500">
-      <span class="inline-block h-2 w-2 rounded-full" :class="backendMode === 'sheets' ? 'bg-brand-500' : 'bg-amber-500'"></span>
-      <span x-text="backendMode === 'sheets' ? 'Status: Online' : 'Status: Mode Lokal'"></span>
+  <div
+    class="border-t border-stone-100"
+    :class="sidebarCollapsed ? 'px-2 py-4' : 'px-5 py-4'"
+  >
+    <div
+      @mouseenter="showSidebarTooltip($event.currentTarget, (backendMode === 'sheets' ? 'Status: Online' : 'Status: Mode Lokal') + ' • Dibuat oleh Mazte Projek')"
+      @mouseleave="hideSidebarTooltip()"
+      class="flex items-center text-[11px] font-medium text-stone-500"
+      :class="sidebarCollapsed ? 'flex-col justify-center gap-1.5' : 'mb-2 gap-2'"
+    >
+      <span class="inline-block h-2.5 w-2.5 shrink-0 rounded-full" :class="backendMode === 'sheets' ? 'bg-brand-500' : 'bg-amber-500'"></span>
+      <span x-show="!sidebarCollapsed" x-text="backendMode === 'sheets' ? 'Status: Online' : 'Status: Mode Lokal'"></span>
+      <span x-show="sidebarCollapsed" class="font-mono text-[10px] font-semibold tracking-tight text-stone-400">MZT</span>
     </div>
-    <p class="text-[11px] font-medium text-stone-400">Dibuat oleh Mazte Projek</p>
+    <p x-show="!sidebarCollapsed" class="text-[11px] font-medium text-stone-400">Dibuat oleh Mazte Projek</p>
   </div>
 </aside>
+
+<!-- Floating Tooltip Popup for Collapsed Icon-Rail Sidebar (Fixed outside overflow container) -->
+<template x-if="sidebarCollapsed && sidebarTooltip">
+  <div
+    role="tooltip"
+    class="no-print pointer-events-none fixed z-[60] hidden -translate-y-1/2 items-center lg:flex"
+    :style="'top:' + sidebarTooltip.top + 'px; left:' + sidebarTooltip.left + 'px;'"
+  >
+    <span class="h-2 w-2 -mr-1 rotate-45 bg-[#181c1a] dark:bg-[#1f6651]"></span>
+    <span
+      class="whitespace-nowrap rounded-lg bg-[#181c1a] px-2.5 py-1.5 text-xs font-semibold text-white shadow-lg dark:bg-[#1f6651]"
+      x-text="sidebarTooltip.label"
+    ></span>
+  </div>
+</template>

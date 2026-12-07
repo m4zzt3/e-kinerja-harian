@@ -304,25 +304,79 @@ const activityActions = {
   quickExportActivity(item) {
     if (!item || !item.id) return;
     this.exportSelection.mode = 'single-activity';
+    this.exportSelection.activityDate = item.tanggal || getTodayIso();
     this.exportSelection.activityId = item.id;
     this.exportSelection.singleDate = item.tanggal || getTodayIso();
     this.exportSelection.tanggalTandaTangan = item.tanggal || getTodayIso();
     this.lastExportResult = null;
     this.exportError = '';
     this.switchTab('pdf');
+    this._syncSingleActivitySelectEl();
   },
 
   selectSingleActivityMode() {
     this.exportSelection.mode = 'single-activity';
     this.lastExportResult = null;
     this.exportError = '';
-    const exists = (this.activities || []).some(
-      (a) => a.id === this.exportSelection.activityId
-    );
-    if (!exists && this.activities && this.activities.length > 0) {
-      const first = this.activities[0];
-      this.exportSelection.activityId = first.id;
-      this.exportSelection.tanggalTandaTangan = first.tanggal || getTodayIso();
+    const all = this.activities || [];
+    const current = all.find((a) => a.id === this.exportSelection.activityId);
+    if (current) {
+      if (this.exportSelection.activityDate && this.exportSelection.activityDate !== current.tanggal) {
+        this.exportSelection.activityDate = current.tanggal || getTodayIso();
+      }
+      this._syncSingleActivitySelectEl();
+      return;
+    }
+
+    const preferredDate = this.exportSelection.singleDate || getTodayIso();
+    const hasPreferred = all.some((a) => a.tanggal === preferredDate);
+    if (hasPreferred) {
+      this.exportSelection.activityDate = preferredDate;
+    } else if (all.length > 0) {
+      this.exportSelection.activityDate = all[0].tanggal || getTodayIso();
+    } else {
+      this.exportSelection.activityDate = preferredDate;
+    }
+
+    const opts = this.singleActivityOptions;
+    if (opts.length > 0) {
+      this.exportSelection.activityId = opts[0].id;
+      this.exportSelection.tanggalTandaTangan = opts[0].tanggal || getTodayIso();
+    } else {
+      this.exportSelection.activityId = '';
+    }
+    this._syncSingleActivitySelectEl();
+  },
+
+  setSingleActivityDateFilter(dateIso) {
+    this.exportSelection.activityDate = dateIso || '';
+    this.lastExportResult = null;
+    this.exportError = '';
+    const opts = this.singleActivityOptions;
+    if (opts.length > 0) {
+      const stillValid = opts.some((a) => a.id === this.exportSelection.activityId);
+      if (!stillValid) {
+        this.exportSelection.activityId = opts[0].id;
+      }
+      const chosen = opts.find((a) => a.id === this.exportSelection.activityId) || opts[0];
+      this.exportSelection.tanggalTandaTangan = (chosen && chosen.tanggal) || dateIso || getTodayIso();
+    } else {
+      this.exportSelection.activityId = '';
+      if (dateIso) {
+        this.exportSelection.tanggalTandaTangan = dateIso;
+      }
+    }
+    this._syncSingleActivitySelectEl();
+  },
+
+  _syncSingleActivitySelectEl() {
+    const self = this;
+    if (typeof this.$nextTick === 'function') {
+      this.$nextTick(function () {
+        if (self.$refs && self.$refs.singleActivitySelect) {
+          self.$refs.singleActivitySelect.value = self.exportSelection.activityId || '';
+        }
+      });
     }
   },
 

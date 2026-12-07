@@ -84,6 +84,8 @@ function createInitialState() {
 
     // Navigation, Theme & Scroll isolation
     darkMode: false,
+    sidebarCollapsed: false,
+    sidebarTooltip: null,
     activeTab: 'daily',
     profileMenuOpen: false,
     _tabScrollPositions: {},
@@ -135,6 +137,7 @@ function createInitialState() {
     exportSelection: {
       mode: 'single-day',
       singleDate: today,
+      activityDate: today,
       activityId: '',
       startDate: currentMonth + '-01',
       endDate: today,

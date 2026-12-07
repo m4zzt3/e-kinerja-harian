@@ -124,28 +124,34 @@
           </button>
         </div>
 
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <!-- Single Activity Selector -->
+        <div
+          class="grid grid-cols-1 items-end gap-3"
+          :class="exportSelection.mode === 'single-activity' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'"
+        >
+          <!-- Single Activity Date Filter (Row 1, 50/50 alongside Tanggal Tanda Tangan) -->
           <template x-if="exportSelection.mode === 'single-activity'">
-            <div class="sm:col-span-2">
-              <label class="mb-1 block text-xs font-semibold text-stone-600">Pilih Kegiatan</label>
-              <select
-                x-model="exportSelection.activityId"
-                @change="onSingleActivitySelectChange()"
-                aria-label="Pilih kegiatan untuk PDF"
-                class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none"
+            <div>
+              <div class="mb-1 flex items-center justify-between gap-2">
+                <label class="block whitespace-nowrap text-xs font-semibold text-stone-600">Filter Tanggal</label>
+                <button
+                  type="button"
+                  @click="setSingleActivityDateFilter(exportSelection.activityDate ? '' : getTodayIso())"
+                  class="whitespace-nowrap text-[11px] font-semibold text-brand-700 transition hover:underline"
+                  x-text="exportSelection.activityDate ? 'Semua Tanggal' : 'Filter Hari Ini'"
+                ></button>
+              </div>
+              <button
+                type="button"
+                @click="openDatePicker($event.currentTarget, exportSelection.activityDate || exportSelection.tanggalTandaTangan || getTodayIso(), (d) => setSingleActivityDateFilter(d))"
+                class="flex w-full items-center justify-between gap-2 rounded-xl border border-stone-300 bg-white px-3 py-2 text-left text-sm text-ink transition hover:border-brand-500 focus:border-brand-600 focus:outline-none"
+                aria-label="Filter tanggal kegiatan"
               >
-                <template x-if="activities.length === 0">
-                  <option value="">Belum ada kegiatan tercatat</option>
-                </template>
-                <template x-for="act in activities" :key="act.id">
-                  <option
-                    :value="act.id"
-                    :selected="act.id === exportSelection.activityId"
-                    x-text="formatTanggalPendek(act.tanggal) + (act.waktuMulai ? ' (' + act.waktuMulai + ') ' : ' ') + '— ' + (act.uraian || '').slice(0, 65) + ((act.uraian || '').length > 65 ? '...' : '')"
-                  ></option>
-                </template>
-              </select>
+                <span
+                  class="truncate font-medium"
+                  x-text="exportSelection.activityDate ? formatTanggalIndo(exportSelection.activityDate) : 'Semua Tanggal'"
+                ></span>
+                <i class="fa-regular fa-calendar text-brand-700"></i>
+              </button>
             </div>
           </template>
 
@@ -219,6 +225,44 @@
               <i class="fa-regular fa-calendar text-brand-700"></i>
             </button>
           </div>
+
+          <!-- Single Activity Selector (Row 2, full width for readable uraian) -->
+          <template x-if="exportSelection.mode === 'single-activity'">
+            <div class="sm:col-span-2">
+              <div class="mb-1 flex items-center justify-between gap-2">
+                <label class="block text-xs font-semibold text-stone-600">
+                  Pilih Kegiatan
+                  <span class="ml-1 rounded-md bg-stone-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-stone-700" x-text="singleActivityOptions.length"></span>
+                </label>
+                <template x-if="exportSelection.activityDate">
+                  <span class="text-[11px] text-stone-500" x-text="formatTanggalPendek(exportSelection.activityDate)"></span>
+                </template>
+              </div>
+              <select
+                x-ref="singleActivitySelect"
+                x-model="exportSelection.activityId"
+                @change="onSingleActivitySelectChange()"
+                aria-label="Pilih kegiatan untuk PDF"
+                class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none"
+              >
+                <template x-if="singleActivityOptions.length === 0">
+                  <option
+                    value=""
+                    x-text="exportSelection.activityDate ? 'Tidak ada kegiatan pada tanggal ini' : 'Belum ada kegiatan tercatat'"
+                  ></option>
+                </template>
+                <template x-for="act in singleActivityOptions" :key="act.id">
+                  <option
+                    :value="act.id"
+                    :selected="act.id === exportSelection.activityId"
+                    x-text="exportSelection.activityDate
+                      ? ((act.waktuMulai ? act.waktuMulai + (act.waktuSelesai ? '-' + act.waktuSelesai : '') + ' — ' : '') + (act.uraian || '').slice(0, 95) + ((act.uraian || '').length > 95 ? '...' : ''))
+                      : (formatTanggalPendek(act.tanggal) + (act.waktuMulai ? ' (' + act.waktuMulai + ') ' : ' ') + '— ' + (act.uraian || '').slice(0, 80) + ((act.uraian || '').length > 80 ? '...' : ''))"
+                  ></option>
+                </template>
+              </select>
+            </div>
+          </template>
         </div>
       </div>
 
@@ -317,13 +361,24 @@
       <p class="mt-1 max-w-md text-sm text-stone-500">
         Belum ada catatan kegiatan untuk <strong x-text="filteredReport.periodValue"></strong>. Pilih tanggal/periode lain atau tambahkan kegiatan terlebih dahulu.
       </p>
-      <button
-        type="button"
-        @click="switchTab('daily')"
-        class="mt-4 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-800"
-      >
-        Kembali ke Catatan Harian
-      </button>
+      <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+        <template x-if="exportSelection.mode === 'single-activity' && exportSelection.activityDate && activities.length > 0">
+          <button
+            type="button"
+            @click="setSingleActivityDateFilter('')"
+            class="rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 transition hover:bg-stone-50"
+          >
+            Tampilkan Semua Tanggal
+          </button>
+        </template>
+        <button
+          type="button"
+          @click="switchTab('daily')"
+          class="rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-800"
+        >
+          Kembali ke Catatan Harian
+        </button>
+      </div>
     </div>
   </template>
 

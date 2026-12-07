@@ -17,7 +17,9 @@ function computeFilteredReport(allActivities, selection) {
     const act = matched[0] || null;
     isMultiDay = false;
     periodLabel = 'Hari / Tanggal';
-    periodValue = act ? formatHariTanggalIndo(act.tanggal) : '-';
+    periodValue = act
+      ? formatHariTanggalIndo(act.tanggal)
+      : (selection.activityDate ? formatHariTanggalIndo(selection.activityDate) : '-');
     const slugSource = act ? (act.rhk || act.output || act.uraian || 'Kegiatan') : 'Kegiatan';
     const shortSlug = sanitizeFilename(slugSource).slice(0, 28);
     suggestedFileBase =

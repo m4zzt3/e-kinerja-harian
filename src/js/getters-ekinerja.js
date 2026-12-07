@@ -172,6 +172,24 @@ const ekinerjaGetters = {
     );
   },
 
+  get singleActivityOptions() {
+    const list = Array.isArray(this.activities) ? this.activities : [];
+    const filterDate = String((this.exportSelection && this.exportSelection.activityDate) || '').trim();
+    if (!filterDate) {
+      return list;
+    }
+    return list
+      .filter(function (a) {
+        return a.tanggal === filterDate;
+      })
+      .sort(function (a, b) {
+        if (a.waktuMulai !== b.waktuMulai) {
+          return String(a.waktuMulai || '').localeCompare(String(b.waktuMulai || ''));
+        }
+        return String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+      });
+  },
+
   get filteredReport() {
     return computeFilteredReport(this.activities, this.exportSelection);
   },

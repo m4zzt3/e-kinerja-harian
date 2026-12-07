@@ -5,6 +5,7 @@
 const coreMethods = {
   async init() {
     this.initTheme();
+    this.initSidebar();
     this.registerServiceWorker();
     this.draftWebAppUrl = getGasWebAppUrl();
     this.backendMode = isRunningInAppsScript() || getGasWebAppUrl() ? 'sheets' : 'local';
@@ -43,6 +44,38 @@ const coreMethods = {
     } catch (e) {
       // ignore
     }
+  },
+
+  initSidebar() {
+    try {
+      this.sidebarCollapsed = localStorage.getItem('EKH_SIDEBAR_COLLAPSED') === '1';
+    } catch (e) {
+      this.sidebarCollapsed = false;
+    }
+  },
+
+  toggleSidebar() {
+    this.sidebarCollapsed = !this.sidebarCollapsed;
+    this.sidebarTooltip = null;
+    try {
+      localStorage.setItem('EKH_SIDEBAR_COLLAPSED', this.sidebarCollapsed ? '1' : '0');
+    } catch (e) {
+      // ignore
+    }
+  },
+
+  showSidebarTooltip(el, label) {
+    if (!this.sidebarCollapsed || !el || !label) return;
+    const rect = el.getBoundingClientRect();
+    this.sidebarTooltip = {
+      label: String(label),
+      top: Math.round(rect.top + rect.height / 2),
+      left: Math.round(rect.right + 10),
+    };
+  },
+
+  hideSidebarTooltip() {
+    this.sidebarTooltip = null;
   },
 
   registerServiceWorker() {
